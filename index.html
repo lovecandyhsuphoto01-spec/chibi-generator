@@ -35,6 +35,10 @@
         <button class="btn btn-ghost" id="resetBtn" type="button" disabled title="還原預設參數">
           重置
         </button>
+        <button class="btn btn-line" id="shareLineBtn" type="button" disabled title="透過系統分享、複製貼上或下載傳送到 LINE">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.48 3 2 6.58 2 11c0 2.66 1.63 5.02 4.14 6.48l-.84 3.09c-.08.3.25.54.51.37l3.64-2.42c.81.14 1.67.22 2.55.22 5.52 0 10-3.58 10-8S17.52 3 12 3zm-3.2 10.2h-2a.5.5 0 0 1-.5-.5V9.1a.5.5 0 1 1 1 0v3.1h1.5a.5.5 0 1 1 0 1zm1.8-.5a.5.5 0 1 1-1 0V9.1a.5.5 0 1 1 1 0v3.6zm4.5 0a.5.5 0 0 1-.89.31l-2.01-2.55v2.24a.5.5 0 1 1-1 0V9.1a.5.5 0 0 1 .89-.31l2.01 2.55V9.1a.5.5 0 1 1 1 0v3.6zm3.3-2.6a.5.5 0 1 1 0 1h-1.6v.6h1.6a.5.5 0 1 1 0 1h-2.1a.5.5 0 0 1-.5-.5V9.1a.5.5 0 0 1 .5-.5h2.1a.5.5 0 1 1 0 1h-1.6v.5h1.6z"/></svg>
+          分享到 LINE
+        </button>
         <button class="btn btn-primary" id="downloadBtn" type="button" disabled>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           下載 PNG
@@ -106,6 +110,7 @@
             <div class="export-res-group">
               <label for="exportScale">匯出解析度</label>
               <select id="exportScale">
+                <option value="370">370 px（LINE 貼圖小尺寸）</option>
                 <option value="800">800 px（輕量貼圖）</option>
                 <option value="1024" selected>1024 px（標準高畫質）</option>
                 <option value="1536">1536 px（超清晰印刷）</option>
@@ -448,6 +453,55 @@
         </div>
       </aside>
     </main>
+
+    <!-- LINE Share Modal -->
+    <div class="modal-backdrop" id="lineModal" hidden role="dialog" aria-modal="true" aria-labelledby="lineModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <span class="line-badge">LINE</span>
+            <h2 id="lineModalTitle">分享圖片到 LINE</h2>
+          </div>
+          <button class="modal-close" id="closeLineModal" type="button" aria-label="關閉">×</button>
+        </div>
+
+        <div class="modal-preview checkerboard">
+          <img id="linePreviewImg" alt="準備分享的 Q 版圖片預覽" />
+          <div class="modal-preview-loading" id="linePreviewLoading">正在產生高畫質 PNG…</div>
+        </div>
+        <p class="modal-meta" id="lineModalMeta"></p>
+
+        <div class="share-actions">
+          <button class="share-option share-primary" id="lineWebShareBtn" type="button" disabled>
+            <span class="share-icon">📱</span>
+            <span class="share-text">
+              <strong>系統直接分享（手機推薦）</strong>
+              <small>開啟系統分享選單並選擇 LINE 傳送圖片檔</small>
+            </span>
+          </button>
+
+          <button class="share-option" id="lineCopyBtn" type="button" disabled>
+            <span class="share-icon">📋</span>
+            <span class="share-text">
+              <strong>複製圖片（電腦版 Ctrl+V 貼到 LINE）</strong>
+              <small>複製後直接切到 LINE 聊天室貼上即可傳送</small>
+            </span>
+          </button>
+
+          <button class="share-option" id="lineDownloadBtn" type="button" disabled>
+            <span class="share-icon">💾</span>
+            <span class="share-text">
+              <strong>下載 PNG 再傳到 LINE</strong>
+              <small>全平台通用，直接將檔案拖曳進 LINE 視窗傳送</small>
+            </span>
+          </button>
+        </div>
+
+        <p class="modal-note">
+          💡 <strong>小提醒：</strong>LINE 官方網頁分享連結僅支援文字、不支援直接帶入本機圖片；若直接雙擊本機 <code>index.html</code>（<code>file://</code>）開啟，部分瀏覽器可能會限制「系統分享／複製圖片」，此時使用「下載 PNG」後拖進 LINE 最穩！全程維持零 AI 額度、不離機。
+        </p>
+      </div>
+    </div>
 
     <!-- Toast notification -->
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -196,6 +196,7 @@
   let toastTimer = 0;
   let draggingHandle = null;
   let isComparing = false;
+  let preparedExport = null; // { blob, filename, width, height, url }
 
   // DOM Elements
   const $ = (id) => document.getElementById(id);
@@ -204,7 +205,16 @@
     sampleBtn: $("sampleBtn"),
     sampleBtnEmpty: $("sampleBtnEmpty"),
     resetBtn: $("resetBtn"),
+    shareLineBtn: $("shareLineBtn"),
     downloadBtn: $("downloadBtn"),
+    lineModal: $("lineModal"),
+    closeLineModal: $("closeLineModal"),
+    linePreviewImg: $("linePreviewImg"),
+    linePreviewLoading: $("linePreviewLoading"),
+    lineModalMeta: $("lineModalMeta"),
+    lineWebShareBtn: $("lineWebShareBtn"),
+    lineCopyBtn: $("lineCopyBtn"),
+    lineDownloadBtn: $("lineDownloadBtn"),
     toggleGuidesBtn: $("toggleGuidesBtn"),
     autoDetectBtn: $("autoDetectBtn"),
     autoDetectBtn2: $("autoDetectBtn2"),
@@ -1763,6 +1773,7 @@
     el.emptyState.hidden = true;
     el.canvasStack.hidden = false;
     el.dropZone.classList.add("has-image");
+    el.shareLineBtn.disabled = false;
     el.downloadBtn.disabled = false;
     el.resetBtn.disabled = false;
     el.toggleGuidesBtn.disabled = false;
@@ -1791,12 +1802,25 @@
     reader.readAsDataURL(file);
   }
 
-  function downloadPNG() {
-    if (!originalImage) return;
-    el.downloadBtn.disabled = true;
-    showToast("正在產生高畫質透明 PNG…", 1800);
+  function makeExportFilename() {
+    const now = new Date();
+    const stamp = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+      "-",
+      String(now.getHours()).padStart(2, "0"),
+      String(now.getMinutes()).padStart(2, "0"),
+      String(now.getSeconds()).padStart(2, "0"),
+    ].join("");
+    return `chibi-${state.preset}-${stamp}.png`;
+  }
 
-    // Run on next frame so toast paints immediately
+  function buildExportBlob(onDone, onError) {
+    if (!originalImage) {
+      if (onError) onError(new Error("尚未載入相片"));
+      return;
+    }
     setTimeout(() => {
       try {
         const maxDim = Number(el.exportScale.value) || 1024;
@@ -1807,40 +1831,140 @@
         const hiOut = makeCanvas(dim.width, dim.height);
         renderChibiPipeline(hiSrc, hiOut, state, true);
 
-        const now = new Date();
-        const stamp = [
-          now.getFullYear(),
-          String(now.getMonth() + 1).padStart(2, "0"),
-          String(now.getDate()).padStart(2, "0"),
-          "-",
-          String(now.getHours()).padStart(2, "0"),
-          String(now.getMinutes()).padStart(2, "0"),
-          String(now.getSeconds()).padStart(2, "0"),
-        ].join("");
-        const filename = `chibi-${state.preset}-${stamp}.png`;
-
+        const filename = makeExportFilename();
         hiOut.toBlob((blob) => {
-          el.downloadBtn.disabled = false;
           if (!blob) {
-            showToast("匯出失敗，請再試一次");
+            if (onError) onError(new Error("產生 PNG 失敗"));
             return;
           }
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = filename;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 1500);
-          showToast(`已下載 ${filename}（${hiOut.width} × ${hiOut.height} PNG）`, 3200);
+          onDone({ blob, filename, width: hiOut.width, height: hiOut.height });
         }, "image/png");
       } catch (err) {
-        el.downloadBtn.disabled = false;
-        showToast("匯出過程發生錯誤，請重新試試");
         console.error(err);
+        if (onError) onError(err);
       }
     }, 30);
+  }
+
+  function triggerBlobDownload(blob, filename, width, height) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast(`已下載 ${filename}（${width} × ${height} PNG）`, 3200);
+  }
+
+  function downloadPNG() {
+    if (!originalImage) return;
+    el.downloadBtn.disabled = true;
+    showToast("正在產生高畫質透明 PNG…", 1800);
+
+    buildExportBlob(
+      ({ blob, filename, width, height }) => {
+        el.downloadBtn.disabled = false;
+        triggerBlobDownload(blob, filename, width, height);
+      },
+      () => {
+        el.downloadBtn.disabled = false;
+        showToast("匯出過程發生錯誤，請重新試試");
+      }
+    );
+  }
+
+  function clearPreparedExport() {
+    if (preparedExport && preparedExport.url) {
+      URL.revokeObjectURL(preparedExport.url);
+    }
+    preparedExport = null;
+  }
+
+  function closeLineModal() {
+    el.lineModal.hidden = true;
+    el.linePreviewImg.removeAttribute("src");
+    clearPreparedExport();
+  }
+
+  function openLineModal() {
+    if (!originalImage) return;
+    clearPreparedExport();
+    el.lineModal.hidden = false;
+    el.linePreviewImg.hidden = true;
+    el.linePreviewLoading.textContent = "正在產生高畫質 PNG…";
+    el.linePreviewLoading.hidden = false;
+    el.lineModalMeta.textContent = "準備中…";
+    el.lineWebShareBtn.disabled = true;
+    el.lineCopyBtn.disabled = true;
+    el.lineDownloadBtn.disabled = true;
+
+    buildExportBlob(
+      ({ blob, filename, width, height }) => {
+        if (el.lineModal.hidden) return;
+        const url = URL.createObjectURL(blob);
+        preparedExport = { blob, filename, width, height, url };
+
+        el.linePreviewImg.src = url;
+        el.linePreviewImg.hidden = false;
+        el.linePreviewLoading.hidden = true;
+        const kb = Math.max(1, Math.round(blob.size / 1024));
+        el.lineModalMeta.textContent = `${width} × ${height} px · 透明 PNG · 約 ${kb} KB`;
+
+        el.lineWebShareBtn.disabled = false;
+        el.lineCopyBtn.disabled = false;
+        el.lineDownloadBtn.disabled = false;
+      },
+      () => {
+        if (el.lineModal.hidden) return;
+        el.linePreviewLoading.textContent = "圖片產生失敗，請關閉後再試一次";
+      }
+    );
+  }
+
+  async function shareViaWebShare() {
+    if (!preparedExport) return;
+    const { blob, filename } = preparedExport;
+
+    if (typeof navigator.share !== "function" || typeof File !== "function") {
+      showToast("目前瀏覽器不支援直接分享圖片檔，請改用「複製圖片」或「下載 PNG」", 3600);
+      return;
+    }
+
+    const file = new File([blob], filename, { type: "image/png" });
+    if (typeof navigator.canShare === "function" && !navigator.canShare({ files: [file] })) {
+      showToast("此裝置或 file:// 模式不支援直接分享 PNG，請改用「複製圖片」或「下載 PNG」", 3800);
+      return;
+    }
+
+    try {
+      await navigator.share({
+        files: [file],
+        title: "Q版萌圖",
+      });
+      showToast("已開啟系統分享！");
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      showToast("系統分享無法使用，請改用「複製圖片」或「下載 PNG」", 3600);
+    }
+  }
+
+  async function copyImageForLine() {
+    if (!preparedExport) return;
+    const { blob } = preparedExport;
+
+    if (!navigator.clipboard || typeof navigator.clipboard.write !== "function" || typeof ClipboardItem !== "function") {
+      showToast("此環境不支援自動複製圖片，請改用「下載 PNG」後拖進 LINE", 3800);
+      return;
+    }
+
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      showToast("已複製 PNG 圖片！請切到 LINE 按 Ctrl+V 貼上", 3800);
+    } catch (err) {
+      showToast("瀏覽器限制剪貼簿存取（file:// 常見），請改用「下載 PNG」後拖進 LINE", 4000);
+    }
   }
 
   /* ------------------------------ UI Binding --------------------------------- */
@@ -2024,7 +2148,21 @@
     showToast("已還原預設參數");
   });
 
+  el.shareLineBtn.addEventListener("click", openLineModal);
   el.downloadBtn.addEventListener("click", downloadPNG);
+  el.closeLineModal.addEventListener("click", closeLineModal);
+  el.lineModal.addEventListener("click", (e) => {
+    if (e.target === el.lineModal) closeLineModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !el.lineModal.hidden) closeLineModal();
+  });
+  el.lineWebShareBtn.addEventListener("click", shareViaWebShare);
+  el.lineCopyBtn.addEventListener("click", copyImageForLine);
+  el.lineDownloadBtn.addEventListener("click", () => {
+    if (!preparedExport) return;
+    triggerBlobDownload(preparedExport.blob, preparedExport.filename, preparedExport.width, preparedExport.height);
+  });
 
   el.toggleGuidesBtn.addEventListener("click", () => {
     state.showGuides = !state.showGuides;
