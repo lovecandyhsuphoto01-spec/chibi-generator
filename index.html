@@ -64,6 +64,12 @@
                 <span class="toolbar-zoom-val" id="toolbarPhotoZoomVal">100%</span>
                 <button class="toolbar-zoom-btn" id="photoZoomInBtn" type="button" disabled title="放大照片 10%">+</button>
               </div>
+              <div class="toolbar-zoom" id="toolbarPhotoRotate" title="快速左右旋轉上傳照片">
+                <button class="toolbar-zoom-btn" id="photoRotLeftBtn" type="button" disabled title="向左旋轉 15°">↺</button>
+                <span class="toolbar-zoom-val" id="toolbarPhotoRotVal">0°</span>
+                <button class="toolbar-zoom-btn" id="photoRotRightBtn" type="button" disabled title="向右旋轉 15°">↻</button>
+              </div>
+            </div>
             <div class="stage-toolbar-right">
               <button class="chip-btn" id="compareBtn" type="button" disabled>
                 按住看原圖
@@ -251,7 +257,7 @@
             <div class="tab-panel" data-panel="warp">
               <div class="panel-section">
                 <div class="deco-header">
-                  <h3 class="section-title">上傳照片大小與位置</h3>
+                  <h3 class="section-title">上傳照片大小、旋轉與位置</h3>
                   <button class="chip-option" id="resetPhotoTransformBtn" type="button" disabled>重設照片</button>
                 </div>
 
@@ -264,6 +270,23 @@
                     <button class="zoom-step-btn" id="photoScaleDownBtn" type="button" disabled title="縮小 10%">−</button>
                     <input type="range" id="ctrlPhotoScale" min="50" max="250" value="100" />
                     <button class="zoom-step-btn" id="photoScaleUpBtn" type="button" disabled title="放大 10%">+</button>
+                  </div>
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>照片左右旋轉</span>
+                    <output id="valPhotoRotate">0°</output>
+                  </div>
+                  <div class="zoom-slider-row">
+                    <button class="zoom-step-btn" id="photoRotStepLeftBtn" type="button" disabled title="向左旋轉 15°">↺</button>
+                    <input type="range" id="ctrlPhotoRotate" min="-180" max="180" value="0" />
+                    <button class="zoom-step-btn" id="photoRotStepRightBtn" type="button" disabled title="向右旋轉 15°">↻</button>
+                  </div>
+                  <div class="btn-row" id="photoRotatePresets" style="margin-top:6px;">
+                    <button class="chip-option" data-prot="-90" type="button" disabled>左轉 90°</button>
+                    <button class="chip-option" data-prot="0" type="button" disabled>回正 0°</button>
+                    <button class="chip-option" data-prot="90" type="button" disabled>右轉 90°</button>
                   </div>
                 </div>
 
