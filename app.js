@@ -173,6 +173,9 @@
       headwear: "none",
       caption: "",
       captionColor: "#ff5e7e",
+      captionSize: 100,
+      captionRotate: 0,
+      captionPos: null, // null = auto bottom center; or { x, y } in normalized output coords [0..1]
       showGuides: true,
       exportSize: 1024,
       anchors: cloneAnchors(DEFAULT_ANCHORS),
@@ -196,6 +199,7 @@
   let renderRAF = 0;
   let toastTimer = 0;
   let draggingHandle = null;
+  let captionDragOffset = { x: 0, y: 0 };
   let isComparing = false;
   let preparedExport = null; // { blob, filename, width, height, url }
 
@@ -1630,17 +1634,26 @@
     // 5) Cute overlays (blush, sparkle eyes, headwear, floating anime symbols)
     drawCuteOverlays(ctx, artX, artY, sw, sh, params);
 
-    // 6) Optional cute sticker caption
+    // 6) Optional cute sticker caption (auto bottom or user-dragged position)
     const text = params.caption.trim();
+    let captionBox = null;
     if (text) {
-      const fontSize = Math.round(Math.max(sw, sh) * 0.088);
-      const tx = outW / 2;
-      const ty = artY + sh + borderPx * 0.45 + fontSize * 0.72;
+      const fontSize = Math.round(Math.max(sw, sh) * 0.088 * ((params.captionSize || 100) / 100));
+      const defaultTx = outW / 2;
+      const defaultTy = artY + sh + borderPx * 0.45 + fontSize * 0.72;
+      const tx = params.captionPos ? params.captionPos.x * outW : defaultTx;
+      const ty = params.captionPos ? params.captionPos.y * outH : defaultTy;
+      const rotRad = ((params.captionRotate || 0) * Math.PI) / 180;
+
       ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate(rotRad);
       ctx.font = `900 ${fontSize}px "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
+      const measuredW = ctx.measureText(text).width;
+
       if (shadowBlur > 0) {
         ctx.shadowColor = "rgba(58, 41, 40, 0.22)";
         ctx.shadowBlur = shadowBlur * 0.55;
@@ -1648,18 +1661,26 @@
       }
       ctx.lineWidth = Math.max(6, fontSize * 0.28);
       ctx.strokeStyle = "#ffffff";
-      ctx.strokeText(text, tx, ty);
+      ctx.strokeText(text, 0, 0);
       ctx.shadowColor = "transparent";
       ctx.lineWidth = Math.max(2, fontSize * 0.08);
       ctx.strokeStyle = params.inkColor;
-      ctx.strokeText(text, tx, ty);
+      ctx.strokeText(text, 0, 0);
       ctx.fillStyle = params.captionColor;
-      ctx.fillText(text, tx, ty);
+      ctx.fillText(text, 0, 0);
       ctx.restore();
+
+      captionBox = {
+        x: tx,
+        y: ty,
+        w: measuredW + fontSize * 0.42,
+        h: fontSize * 1.28,
+        rot: params.captionRotate || 0,
+      };
     }
 
     if (!isExport) {
-      lastRenderGeometry = { artX, artY, artW: sw, artH: sh, outW, outH };
+      lastRenderGeometry = { artX, artY, artW: sw, artH: sh, outW, outH, captionBox };
     }
   }
 
@@ -1677,45 +1698,77 @@
   /* ------------------------ Interactive SVG Guides --------------------------- */
   function renderGuides() {
     const svg = el.guideOverlay;
-    if (!previewSourceCanvas || !lastRenderGeometry || !state.showGuides || isComparing) {
+    const hasCaption = Boolean(lastRenderGeometry && lastRenderGeometry.captionBox);
+    if (!previewSourceCanvas || !lastRenderGeometry || isComparing || (!state.showGuides && !hasCaption)) {
       svg.classList.remove("visible");
       svg.innerHTML = "";
       return;
     }
 
-    const { artX, artY, artW, artH, outW, outH } = lastRenderGeometry;
+    const { artX, artY, artW, artH, outW, outH, captionBox } = lastRenderGeometry;
     svg.setAttribute("viewBox", `0 0 ${outW} ${outH}`);
     svg.classList.add("visible");
 
     const minDim = Math.min(artW, artH);
-    const fx = artX + state.anchors.face.x * artW;
-    const fy = artY + state.anchors.face.y * artH;
-    const fRad = (state.faceRadius / 100) * minDim * 1.15;
+    let markup = "";
 
-    const lx = artX + state.anchors.leftEye.x * artW;
-    const ly = artY + state.anchors.leftEye.y * artH;
-    const rx = artX + state.anchors.rightEye.x * artW;
-    const ry = artY + state.anchors.rightEye.y * artH;
+    if (state.showGuides) {
+      const fx = artX + state.anchors.face.x * artW;
+      const fy = artY + state.anchors.face.y * artH;
+      const fRad = (state.faceRadius / 100) * minDim * 1.15;
 
-    const rHandle = Math.max(8, minDim * 0.025);
-    const rEye = Math.max(6.5, minDim * 0.02);
+      const lx = artX + state.anchors.leftEye.x * artW;
+      const ly = artY + state.anchors.leftEye.y * artH;
+      const rx = artX + state.anchors.rightEye.x * artW;
+      const ry = artY + state.anchors.rightEye.y * artH;
 
-    svg.innerHTML = `
-      <ellipse class="guide-ring" cx="${fx}" cy="${fy}" rx="${fRad}" ry="${fRad * 1.05}" />
-      <line class="guide-line" x1="${lx}" y1="${ly}" x2="${rx}" y2="${ry}" />
-      <g class="guide-handle" data-handle="face">
-        <circle class="guide-handle-face" cx="${fx}" cy="${fy}" r="${rHandle}" />
-        <text class="guide-label" x="${fx}" y="${fy - rHandle - 5}">臉</text>
-      </g>
-      <g class="guide-handle" data-handle="leftEye">
-        <circle class="guide-handle-eye" cx="${lx}" cy="${ly}" r="${rEye}" />
-        <text class="guide-label" x="${lx}" y="${ly - rEye - 4}">左眼</text>
-      </g>
-      <g class="guide-handle" data-handle="rightEye">
-        <circle class="guide-handle-eye" cx="${rx}" cy="${ry}" r="${rEye}" />
-        <text class="guide-label" x="${rx}" y="${ry - rEye - 4}">右眼</text>
-      </g>
-    `;
+      const rHandle = Math.max(8, minDim * 0.025);
+      const rEye = Math.max(6.5, minDim * 0.02);
+
+      markup += `
+        <ellipse class="guide-ring" cx="${fx}" cy="${fy}" rx="${fRad}" ry="${fRad * 1.05}" />
+        <line class="guide-line" x1="${lx}" y1="${ly}" x2="${rx}" y2="${ry}" />
+        <g class="guide-handle" data-handle="face">
+          <circle class="guide-handle-face" cx="${fx}" cy="${fy}" r="${rHandle}" />
+          <text class="guide-label" x="${fx}" y="${fy - rHandle - 5}">臉</text>
+        </g>
+        <g class="guide-handle" data-handle="leftEye">
+          <circle class="guide-handle-eye" cx="${lx}" cy="${ly}" r="${rEye}" />
+          <text class="guide-label" x="${lx}" y="${ly - rEye - 4}">左眼</text>
+        </g>
+        <g class="guide-handle" data-handle="rightEye">
+          <circle class="guide-handle-eye" cx="${rx}" cy="${ry}" r="${rEye}" />
+          <text class="guide-label" x="${rx}" y="${ry - rEye - 4}">右眼</text>
+        </g>
+      `;
+    }
+
+    if (captionBox) {
+      const rx = -captionBox.w / 2;
+      const ry = -captionBox.h / 2;
+      const subtleClass = state.showGuides ? "" : " subtle";
+      const labelMarkup = state.showGuides
+        ? `<circle class="guide-handle-caption" cx="${rx}" cy="${ry}" r="${Math.max(5.5, minDim * 0.015)}" />
+           <text class="guide-label" x="0" y="${ry - 6}">拖曳文字</text>`
+        : "";
+      markup += `
+        <g class="guide-handle" data-handle="caption" transform="translate(${captionBox.x}, ${captionBox.y}) rotate(${captionBox.rot})">
+          <rect class="guide-caption-box${subtleClass}" x="${rx}" y="${ry}" width="${captionBox.w}" height="${captionBox.h}" rx="10" />
+          ${labelMarkup}
+        </g>
+      `;
+    }
+
+    svg.innerHTML = markup;
+  }
+
+  function pointerToOutputNormalized(ev) {
+    if (!lastRenderGeometry) return null;
+    const rect = el.guideOverlay.getBoundingClientRect();
+    return {
+      x: clamp((ev.clientX - rect.left) / rect.width, 0.02, 0.98),
+      y: clamp((ev.clientY - rect.top) / rect.height, 0.02, 0.98),
+    };
   }
 
   function pointerToNormalized(ev) {
@@ -1735,11 +1788,31 @@
     if (!g) return;
     ev.preventDefault();
     draggingHandle = g.getAttribute("data-handle");
+    if (draggingHandle === "caption" && lastRenderGeometry && lastRenderGeometry.captionBox) {
+      const ptr = pointerToOutputNormalized(ev);
+      const { captionBox, outW, outH } = lastRenderGeometry;
+      captionDragOffset = {
+        x: captionBox.x / outW - ptr.x,
+        y: captionBox.y / outH - ptr.y,
+      };
+    }
     el.guideOverlay.setPointerCapture(ev.pointerId);
   });
 
   el.guideOverlay.addEventListener("pointermove", (ev) => {
     if (!draggingHandle) return;
+
+    if (draggingHandle === "caption") {
+      const ptr = pointerToOutputNormalized(ev);
+      if (!ptr) return;
+      state.captionPos = {
+        x: clamp(ptr.x + captionDragOffset.x, 0.06, 0.94),
+        y: clamp(ptr.y + captionDragOffset.y, 0.06, 0.94),
+      };
+      scheduleRender();
+      return;
+    }
+
     const pt = pointerToNormalized(ev);
     if (!pt) return;
 
@@ -2013,6 +2086,10 @@
     $("ctrlInkColor").value = state.inkColor;
     $("ctrlCaptionColor").value = state.captionColor;
     $("ctrlCaption").value = state.caption;
+    $("ctrlCaptionSize").value = state.captionSize;
+    $("valCaptionSize").textContent = `${state.captionSize}%`;
+    $("ctrlCaptionRotate").value = state.captionRotate;
+    $("valCaptionRotate").textContent = `${state.captionRotate}°`;
     $("ctrlBgRemove").checked = state.bgRemove;
     $("ctrlEyeSparkle").checked = state.eyeSparkle;
     $("ctrlSparkles").checked = state.sparkles;
@@ -2073,10 +2150,30 @@
     });
   }
 
-  // Caption text
+  // Caption text, size, rotation & position presets
   $("ctrlCaption").addEventListener("input", (e) => {
     state.caption = e.target.value;
     scheduleRender();
+  });
+  $("ctrlCaptionSize").addEventListener("input", (e) => {
+    state.captionSize = Number(e.target.value);
+    $("valCaptionSize").textContent = `${state.captionSize}%`;
+    scheduleRender();
+  });
+  $("ctrlCaptionRotate").addEventListener("input", (e) => {
+    state.captionRotate = Number(e.target.value);
+    $("valCaptionRotate").textContent = `${state.captionRotate}°`;
+    scheduleRender();
+  });
+  document.querySelectorAll("#captionPosPresets [data-cpos]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.cpos;
+      if (mode === "top") state.captionPos = { x: 0.5, y: 0.11 };
+      else if (mode === "left") state.captionPos = { x: 0.24, y: 0.88 };
+      else if (mode === "right") state.captionPos = { x: 0.76, y: 0.88 };
+      else state.captionPos = null;
+      scheduleRender();
+    });
   });
 
   // Color dots + pickers

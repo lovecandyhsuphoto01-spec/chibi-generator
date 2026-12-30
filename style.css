@@ -502,6 +502,7 @@ select {
 #guideOverlay.visible .guide-handle {
   pointer-events: auto;
   cursor: grab;
+  touch-action: none;
 }
 
 #guideOverlay.visible .guide-handle:active {
@@ -532,6 +533,28 @@ select {
   fill: #ff7a98;
   stroke: #ffffff;
   stroke-width: 2.2;
+}
+
+.guide-caption-box {
+  fill: rgba(255, 255, 255, 0.01);
+  stroke: rgba(255, 107, 133, 0.85);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  cursor: move;
+}
+
+.guide-caption-box.subtle {
+  stroke: transparent;
+}
+
+.guide-handle:hover .guide-caption-box.subtle {
+  stroke: rgba(255, 107, 133, 0.75);
+}
+
+.guide-handle-caption {
+  fill: #ff6b85;
+  stroke: #ffffff;
+  stroke-width: 2;
 }
 
 .guide-label {

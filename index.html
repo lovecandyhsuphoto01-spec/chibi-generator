@@ -449,7 +449,7 @@
               </div>
 
               <div class="panel-section">
-                <h3 class="section-title">貼紙底部文字（選填）</h3>
+                <h3 class="section-title">貼紙文字（可在畫布拖曳移動）</h3>
                 <input
                   type="text"
                   id="ctrlCaption"
@@ -467,6 +467,32 @@
                     <input type="color" id="ctrlCaptionColor" value="#ff5e7e" title="自訂文字顏色" />
                   </div>
                 </div>
+
+                <div class="control-row" style="margin-top: 12px;">
+                  <div class="control-label">
+                    <span>文字大小</span>
+                    <output id="valCaptionSize">100%</output>
+                  </div>
+                  <input type="range" id="ctrlCaptionSize" min="55" max="165" value="100" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>旋轉角度</span>
+                    <output id="valCaptionRotate">0°</output>
+                  </div>
+                  <input type="range" id="ctrlCaptionRotate" min="-30" max="30" value="0" />
+                </div>
+
+                <div class="btn-row" id="captionPosPresets">
+                  <button class="chip-option" data-cpos="top" type="button">置頂</button>
+                  <button class="chip-option" data-cpos="left" type="button">左下</button>
+                  <button class="chip-option" data-cpos="right" type="button">右下</button>
+                  <button class="chip-option" data-cpos="bottom" type="button">重設底部</button>
+                </div>
+                <p class="section-hint" style="margin: 8px 0 0;">
+                  輸入文字後，直接用滑鼠或手指在預覽圖上拖曳文字即可自由擺放位置。
+                </p>
               </div>
             </div>
           </div>
