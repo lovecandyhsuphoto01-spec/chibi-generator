@@ -151,6 +151,9 @@
       eyeScale: 36,
       eyeRadius: 8,
       squish: 22,
+      photoScale: 100,
+      photoOffsetX: 0,
+      photoOffsetY: 0,
       shape: "rounded",
       border: 14,
       shadow: 35,
@@ -223,6 +226,12 @@
     autoDetectBtn: $("autoDetectBtn"),
     autoDetectBtn2: $("autoDetectBtn2"),
     resetPointsBtn: $("resetPointsBtn"),
+    photoZoomOutBtn: $("photoZoomOutBtn"),
+    photoZoomInBtn: $("photoZoomInBtn"),
+    toolbarPhotoZoomVal: $("toolbarPhotoZoomVal"),
+    photoScaleDownBtn: $("photoScaleDownBtn"),
+    photoScaleUpBtn: $("photoScaleUpBtn"),
+    resetPhotoTransformBtn: $("resetPhotoTransformBtn"),
     compareBtn: $("compareBtn"),
     sizeIndicator: $("sizeIndicator"),
     dropZone: $("dropZone"),
@@ -1349,6 +1358,7 @@
       params.style, params.smooth, params.cel, params.line, params.lineThreshold,
       params.inkColor, params.sat, params.bright, params.warm, params.pixelGrid,
       params.headBulge, params.faceRadius, params.eyeScale, params.eyeRadius, params.squish,
+      params.photoScale || 100, params.photoOffsetX || 0, params.photoOffsetY || 0,
       params.shape, params.border, params.shadow, params.bgColor,
       params.bgRemove, params.bgTolerance, params.bgFeather,
       params.blush,
@@ -1371,10 +1381,18 @@
     if (!isExport && cachedBaseFrame && cachedBaseFrame.key === baseKey) {
       base = cachedBaseFrame;
     } else {
-      // 1) Read source pixels (+ optional border flood-fill cutout)
+      // 1) Read source pixels with user photo zoom/pan (+ optional border flood-fill cutout)
       const srcWork = makeCanvas(sw, sh);
       const sctx = srcWork.getContext("2d", { willReadFrequently: true });
-      sctx.drawImage(srcCanvas, 0, 0);
+      const pScale = (params.photoScale || 100) / 100;
+      const pOffX = ((params.photoOffsetX || 0) / 100) * sw;
+      const pOffY = ((params.photoOffsetY || 0) / 100) * sh;
+      sctx.clearRect(0, 0, sw, sh);
+      sctx.save();
+      sctx.translate(sw / 2 + pOffX, sh / 2 + pOffY);
+      sctx.scale(pScale, pScale);
+      sctx.drawImage(srcCanvas, -sw / 2, -sh / 2, sw, sh);
+      sctx.restore();
       let imgData = sctx.getImageData(0, 0, sw, sh);
 
       if (params.bgRemove) {
@@ -2085,6 +2103,11 @@
     el.autoDetectBtn.disabled = false;
     el.autoDetectBtn2.disabled = false;
     el.resetPointsBtn.disabled = false;
+    el.photoZoomOutBtn.disabled = false;
+    el.photoZoomInBtn.disabled = false;
+    el.photoScaleDownBtn.disabled = false;
+    el.photoScaleUpBtn.disabled = false;
+    el.resetPhotoTransformBtn.disabled = false;
     el.compareBtn.disabled = false;
     el.sizeIndicator.textContent = `${label} · ${img.width} × ${img.height}`;
 
@@ -2321,6 +2344,7 @@
     $("valCaptionRotate").textContent = `${state.captionRotate}°`;
     $("ctrlBgRemove").checked = state.bgRemove;
 
+    syncPhotoTransformUI();
     el.pixelSizeRow.hidden = state.style !== "pixel";
     updateGuideToggleUI();
     updateDecoSelectionUI();
@@ -2366,6 +2390,51 @@
       scheduleRender();
     });
   }
+
+  // Uploaded photo scale & pan controls
+  function syncPhotoTransformUI() {
+    const sc = clamp(Math.round(state.photoScale || 100), 50, 250);
+    const ox = clamp(Math.round(state.photoOffsetX || 0), -50, 50);
+    const oy = clamp(Math.round(state.photoOffsetY || 0), -50, 50);
+    $("ctrlPhotoScale").value = sc;
+    $("valPhotoScale").textContent = `${sc}%`;
+    if (el.toolbarPhotoZoomVal) el.toolbarPhotoZoomVal.textContent = `${sc}%`;
+    $("ctrlPhotoOffsetX").value = ox;
+    $("valPhotoOffsetX").textContent = `${ox}%`;
+    $("ctrlPhotoOffsetY").value = oy;
+    $("valPhotoOffsetY").textContent = `${oy}%`;
+  }
+
+  function setPhotoScalePct(pct) {
+    state.photoScale = clamp(Math.round(pct), 50, 250);
+    syncPhotoTransformUI();
+    scheduleRender();
+  }
+
+  $("ctrlPhotoScale").addEventListener("input", (e) => setPhotoScalePct(Number(e.target.value)));
+  $("photoScaleDownBtn").addEventListener("click", () => setPhotoScalePct((state.photoScale || 100) - 10));
+  $("photoScaleUpBtn").addEventListener("click", () => setPhotoScalePct((state.photoScale || 100) + 10));
+  el.photoZoomOutBtn.addEventListener("click", () => setPhotoScalePct((state.photoScale || 100) - 10));
+  el.photoZoomInBtn.addEventListener("click", () => setPhotoScalePct((state.photoScale || 100) + 10));
+
+  $("ctrlPhotoOffsetX").addEventListener("input", (e) => {
+    state.photoOffsetX = clamp(Number(e.target.value), -50, 50);
+    $("valPhotoOffsetX").textContent = `${state.photoOffsetX}%`;
+    scheduleRender();
+  });
+  $("ctrlPhotoOffsetY").addEventListener("input", (e) => {
+    state.photoOffsetY = clamp(Number(e.target.value), -50, 50);
+    $("valPhotoOffsetY").textContent = `${state.photoOffsetY}%`;
+    scheduleRender();
+  });
+  el.resetPhotoTransformBtn.addEventListener("click", () => {
+    state.photoScale = 100;
+    state.photoOffsetX = 0;
+    state.photoOffsetY = 0;
+    syncPhotoTransformUI();
+    scheduleRender();
+    showToast("已重設照片大小與位置");
+  });
 
   // Caption text, size, rotation & position presets
   $("ctrlCaption").addEventListener("input", (e) => {

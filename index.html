@@ -59,7 +59,11 @@
               <button class="chip-toggle" id="autoDetectBtn" type="button" disabled>
                 自動定位臉部
               </button>
-            </div>
+              <div class="toolbar-zoom" id="toolbarPhotoZoom" title="快速調整上傳照片大小">
+                <button class="toolbar-zoom-btn" id="photoZoomOutBtn" type="button" disabled title="縮小照片 10%">−</button>
+                <span class="toolbar-zoom-val" id="toolbarPhotoZoomVal">100%</span>
+                <button class="toolbar-zoom-btn" id="photoZoomInBtn" type="button" disabled title="放大照片 10%">+</button>
+              </div>
             <div class="stage-toolbar-right">
               <button class="chip-btn" id="compareBtn" type="button" disabled>
                 按住看原圖
@@ -245,6 +249,41 @@
 
             <!-- Tab 2: Warp -->
             <div class="tab-panel" data-panel="warp">
+              <div class="panel-section">
+                <div class="deco-header">
+                  <h3 class="section-title">上傳照片大小與位置</h3>
+                  <button class="chip-option" id="resetPhotoTransformBtn" type="button" disabled>重設照片</button>
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>照片縮放比例</span>
+                    <output id="valPhotoScale">100%</output>
+                  </div>
+                  <div class="zoom-slider-row">
+                    <button class="zoom-step-btn" id="photoScaleDownBtn" type="button" disabled title="縮小 10%">−</button>
+                    <input type="range" id="ctrlPhotoScale" min="50" max="250" value="100" />
+                    <button class="zoom-step-btn" id="photoScaleUpBtn" type="button" disabled title="放大 10%">+</button>
+                  </div>
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>左右移動 (X)</span>
+                    <output id="valPhotoOffsetX">0%</output>
+                  </div>
+                  <input type="range" id="ctrlPhotoOffsetX" min="-50" max="50" value="0" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>上下移動 (Y)</span>
+                    <output id="valPhotoOffsetY">0%</output>
+                  </div>
+                  <input type="range" id="ctrlPhotoOffsetY" min="-50" max="50" value="0" />
+                </div>
+              </div>
+
               <div class="panel-section">
                 <div class="section-header-switch">
                   <h3 class="section-title">Q 版頭身與五官變形</h3>
