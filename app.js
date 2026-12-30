@@ -197,6 +197,7 @@
   let draggingDecoId = null;
   let activeDecoId = null;
   let decoDragStart = null; // { startNx, startNy, startDx, startDy }
+  let photoDragStart = null; // { vx, vy, ox, oy }
   let captionDragOffset = { x: 0, y: 0 };
   let isComparing = false;
   let preparedExport = null; // { blob, filename, width, height, url }
@@ -1899,6 +1900,20 @@
         updateSelectedDecoBar();
         renderGuides();
       }
+      if (previewSourceCanvas && lastRenderGeometry && !isComparing && ev.button === 0) {
+        const pp = pointerToCanvasViewBox(ev);
+        if (pp) {
+          ev.preventDefault();
+          draggingHandle = "photo";
+          photoDragStart = {
+            vx: pp.vx,
+            vy: pp.vy,
+            ox: state.photoOffsetX || 0,
+            oy: state.photoOffsetY || 0,
+          };
+          el.canvasStack.style.cursor = "grabbing";
+        }
+      }
       return;
     }
     ev.preventDefault();
@@ -1977,7 +1992,7 @@
       if (!el.canvasStack.hidden && previewSourceCanvas && el.lineModal.hidden) {
         const hover = hitTestHandle(ev);
         el.canvasStack.style.cursor = !hover
-          ? "default"
+          ? "grab"
           : hover.type === "decoResize"
             ? "nwse-resize"
             : hover.type === "decoRotate"
@@ -1986,6 +2001,17 @@
                 ? "move"
                 : "grab";
       }
+      return;
+    }
+
+    if (draggingHandle === "photo" && photoDragStart) {
+      const p = pointerToCanvasViewBox(ev);
+      if (!p) return;
+      const { artW, artH } = lastRenderGeometry;
+      state.photoOffsetX = clamp(Math.round((photoDragStart.ox + ((p.vx - photoDragStart.vx) / artW) * 100) * 10) / 10, -100, 100);
+      state.photoOffsetY = clamp(Math.round((photoDragStart.oy + ((p.vy - photoDragStart.vy) / artH) * 100) * 10) / 10, -100, 100);
+      syncPhotoTransformUI();
+      scheduleRender();
       return;
     }
 
@@ -2077,6 +2103,7 @@
     draggingHandle = null;
     draggingDecoId = null;
     decoDragStart = null;
+    photoDragStart = null;
     el.canvasStack.style.cursor = "default";
     renderGuides();
   };
@@ -2408,8 +2435,8 @@
   function syncPhotoTransformUI() {
     const sc = clamp(Math.round(state.photoScale || 100), 50, 250);
     const rot = clamp(Math.round(state.photoRotate || 0), -180, 180);
-    const ox = clamp(Math.round(state.photoOffsetX || 0), -50, 50);
-    const oy = clamp(Math.round(state.photoOffsetY || 0), -50, 50);
+    const ox = clamp(Math.round(state.photoOffsetX || 0), -100, 100);
+    const oy = clamp(Math.round(state.photoOffsetY || 0), -100, 100);
     $("ctrlPhotoScale").value = sc;
     $("valPhotoScale").textContent = `${sc}%`;
     if (el.toolbarPhotoZoomVal) el.toolbarPhotoZoomVal.textContent = `${sc}%`;
@@ -2451,12 +2478,12 @@
   });
 
   $("ctrlPhotoOffsetX").addEventListener("input", (e) => {
-    state.photoOffsetX = clamp(Number(e.target.value), -50, 50);
+    state.photoOffsetX = clamp(Number(e.target.value), -100, 100);
     $("valPhotoOffsetX").textContent = `${state.photoOffsetX}%`;
     scheduleRender();
   });
   $("ctrlPhotoOffsetY").addEventListener("input", (e) => {
-    state.photoOffsetY = clamp(Number(e.target.value), -50, 50);
+    state.photoOffsetY = clamp(Number(e.target.value), -100, 100);
     $("valPhotoOffsetY").textContent = `${state.photoOffsetY}%`;
     scheduleRender();
   });
