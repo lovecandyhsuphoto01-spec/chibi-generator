@@ -53,8 +53,8 @@
         <div class="stage-card">
           <div class="stage-toolbar">
             <div class="stage-toolbar-left">
-              <button class="chip-toggle active" id="toggleGuidesBtn" type="button" disabled>
-                <span class="chip-dot"></span> 臉部對齊輔助點
+              <button class="chip-toggle active" id="toggleGuidesBtn" type="button" title="顯示或隱藏畫布上的臉部／雙眼對齊輔助點">
+                <span class="chip-dot"></span> <span id="toggleGuidesText">臉部輔助點：顯示</span>
               </button>
               <button class="chip-toggle" id="autoDetectBtn" type="button" disabled>
                 自動定位臉部
@@ -246,9 +246,15 @@
             <!-- Tab 2: Warp -->
             <div class="tab-panel" data-panel="warp">
               <div class="panel-section">
-                <h3 class="section-title">Q 版頭身與五官變形</h3>
+                <div class="section-header-switch">
+                  <h3 class="section-title">Q 版頭身與五官變形</h3>
+                  <label class="switch" title="顯示或隱藏臉部／雙眼對齊輔助點">
+                    <input type="checkbox" id="ctrlShowGuides" checked />
+                    <span class="slider-switch"></span>
+                  </label>
+                </div>
                 <p class="section-hint">
-                  拖曳畫布上的控制點即可調整變形中心，匯出 PNG 時不會包含輔助點。
+                  開啟右側開關可顯示畫布上的「黃點／粉點」對齊輔助點（匯出 PNG 時永遠不會包含輔助點）。
                 </p>
 
                 <div class="control-row">
@@ -403,8 +409,6 @@
             <!-- Tab 4: Cute Decorations -->
             <div class="tab-panel" data-panel="deco">
               <div class="panel-section">
-                <h3 class="section-title">萌系表情特效（自動對齊五官）</h3>
-
                 <div class="control-row">
                   <div class="control-label">
                     <span>粉嫩腮紅</span>
@@ -412,40 +416,22 @@
                   </div>
                   <input type="range" id="ctrlBlush" min="0" max="100" value="58" />
                 </div>
-
-                <div class="toggle-grid">
-                  <label class="check-card">
-                    <input type="checkbox" id="ctrlEyeSparkle" checked />
-                    <span>✨ 眼神高光</span>
-                  </label>
-                  <label class="check-card">
-                    <input type="checkbox" id="ctrlSparkles" checked />
-                    <span>🌟 閃光星星</span>
-                  </label>
-                  <label class="check-card">
-                    <input type="checkbox" id="ctrlHearts" />
-                    <span>💖 漂浮愛心</span>
-                  </label>
-                  <label class="check-card">
-                    <input type="checkbox" id="ctrlNotes" />
-                    <span>🎵 開心音符</span>
-                  </label>
-                  <label class="check-card">
-                    <input type="checkbox" id="ctrlSweat" />
-                    <span>💧 動漫汗滴</span>
-                  </label>
-                </div>
               </div>
 
               <div class="panel-section">
-                <h3 class="section-title">可愛頭飾</h3>
-                <div class="headwear-grid" id="headwearGrid">
-                  <button class="chip-option active" data-headwear="none" type="button">無</button>
-                  <button class="chip-option" data-headwear="cat" type="button">🐱 貓耳</button>
-                  <button class="chip-option" data-headwear="bunny" type="button">🐰 兔耳</button>
-                  <button class="chip-option" data-headwear="ribbon" type="button">🎀 蝴蝶結</button>
-                  <button class="chip-option" data-headwear="crown" type="button">👑 小皇冠</button>
+                <div class="deco-header">
+                  <h3 class="section-title">可愛裝飾庫（50 種可複選）</h3>
+                  <span class="deco-count" id="decoCountBadge">已選 1</span>
                 </div>
+
+                <div class="deco-tools">
+                  <input type="search" id="decoSearchInput" class="text-input deco-search" placeholder="搜尋裝飾（如：貓耳、珍珠奶茶、彩虹…）" />
+                  <button class="chip-option" id="decoRandomBtn" type="button" title="隨機搭配可愛裝飾">🎲 隨機</button>
+                  <button class="chip-option" id="decoClearBtn" type="button" title="清除全部裝飾">清除</button>
+                </div>
+
+                <div class="deco-cats" id="decoCategoryBar"></div>
+                <div class="deco-grid" id="decoCatalogGrid"></div>
               </div>
 
               <div class="panel-section">
@@ -482,6 +468,22 @@
                     <output id="valCaptionRotate">0°</output>
                   </div>
                   <input type="range" id="ctrlCaptionRotate" min="-30" max="30" value="0" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>左右位置 (X)</span>
+                    <output id="valCaptionX">50%</output>
+                  </div>
+                  <input type="range" id="ctrlCaptionX" min="6" max="94" value="50" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>上下位置 (Y)</span>
+                    <output id="valCaptionY">92%</output>
+                  </div>
+                  <input type="range" id="ctrlCaptionY" min="6" max="94" value="92" />
                 </div>
 
                 <div class="btn-row" id="captionPosPresets">
@@ -569,6 +571,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
 
+  <script src="decorations.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

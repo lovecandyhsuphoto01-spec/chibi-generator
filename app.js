@@ -23,8 +23,7 @@
       border: 14,
       shadow: 35,
       blush: 58,
-      eyeSparkle: true,
-      sparkles: true,
+      decorations: ["sparkles"],
     },
     pastel: {
       style: "pastel",
@@ -44,8 +43,7 @@
       border: 16,
       shadow: 28,
       blush: 70,
-      eyeSparkle: true,
-      sparkles: true,
+      decorations: ["sparkles", "sakura"],
     },
     anime: {
       style: "anime",
@@ -65,8 +63,7 @@
       border: 12,
       shadow: 38,
       blush: 46,
-      eyeSparkle: true,
-      sparkles: false,
+      decorations: [],
     },
     sketch: {
       style: "sketch",
@@ -86,8 +83,7 @@
       border: 14,
       shadow: 24,
       blush: 62,
-      eyeSparkle: false,
-      sparkles: false,
+      decorations: [],
     },
     pixel: {
       style: "pixel",
@@ -107,8 +103,7 @@
       border: 14,
       shadow: 32,
       blush: 55,
-      eyeSparkle: false,
-      sparkles: true,
+      decorations: ["sparkles"],
     },
     soft: {
       style: "soft",
@@ -128,8 +123,7 @@
       border: 14,
       shadow: 30,
       blush: 72,
-      eyeSparkle: true,
-      sparkles: true,
+      decorations: ["sparkles", "hearts"],
     },
   };
 
@@ -165,12 +159,7 @@
       bgTolerance: 36,
       bgFeather: 12,
       blush: 58,
-      eyeSparkle: true,
-      sparkles: true,
-      hearts: false,
-      notes: false,
-      sweat: false,
-      headwear: "none",
+      decorations: ["sparkles"],
       caption: "",
       captionColor: "#ff5e7e",
       captionSize: 100,
@@ -196,12 +185,15 @@
   let originalImage = null; // HTMLImageElement or HTMLCanvasElement
   let previewSourceCanvas = null; // Downscaled working source for real-time preview
   let lastRenderGeometry = null; // Maps normalized [0..1] source coords -> previewCanvas SVG coords
+  let cachedBaseFrame = null; // Caches everything except caption text so dragging text is instant 60fps
   let renderRAF = 0;
   let toastTimer = 0;
   let draggingHandle = null;
   let captionDragOffset = { x: 0, y: 0 };
   let isComparing = false;
   let preparedExport = null; // { blob, filename, width, height, url }
+  let activeDecoCategory = "all";
+  let decoSearchQuery = "";
 
   // DOM Elements
   const $ = (id) => document.getElementById(id);
@@ -221,6 +213,8 @@
     lineCopyBtn: $("lineCopyBtn"),
     lineDownloadBtn: $("lineDownloadBtn"),
     toggleGuidesBtn: $("toggleGuidesBtn"),
+    toggleGuidesText: $("toggleGuidesText"),
+    ctrlShowGuides: $("ctrlShowGuides"),
     autoDetectBtn: $("autoDetectBtn"),
     autoDetectBtn2: $("autoDetectBtn2"),
     resetPointsBtn: $("resetPointsBtn"),
@@ -1201,62 +1195,6 @@
   }
 
   /* ---------------------------- Cute Overlays -------------------------------- */
-  function drawSparkle(ctx, x, y, size, color) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = color;
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = Math.max(1.5, size * 0.12);
-    ctx.beginPath();
-    ctx.moveTo(0, -size);
-    ctx.quadraticCurveTo(size * 0.16, -size * 0.16, size, 0);
-    ctx.quadraticCurveTo(size * 0.16, size * 0.16, 0, size);
-    ctx.quadraticCurveTo(-size * 0.16, size * 0.16, -size, 0);
-    ctx.quadraticCurveTo(-size * 0.16, -size * 0.16, 0, -size);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawHeartIcon(ctx, x, y, size, color, rot = 0) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rot);
-    ctx.fillStyle = color;
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = Math.max(1.5, size * 0.14);
-    ctx.beginPath();
-    ctx.moveTo(0, size * 0.42);
-    ctx.bezierCurveTo(-size * 0.72, -size * 0.05, -size * 0.56, -size * 0.72, 0, -size * 0.25);
-    ctx.bezierCurveTo(size * 0.56, -size * 0.72, size * 0.72, -size * 0.05, 0, size * 0.42);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawMusicNote(ctx, x, y, size, color) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = size * 0.18;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.moveTo(0, size * 0.45);
-    ctx.lineTo(0, -size * 0.55);
-    ctx.lineTo(size * 0.65, -size * 0.72);
-    ctx.lineTo(size * 0.65, size * 0.28);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(-size * 0.15, size * 0.5, size * 0.22, size * 0.16, -0.35, 0, Math.PI * 2);
-    ctx.ellipse(size * 0.5, size * 0.34, size * 0.22, size * 0.16, -0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
   function drawCuteOverlays(ctx, artX, artY, artW, artH, params) {
     const minDim = Math.min(artW, artH);
     const face = mapAnchorForward(params.anchors.face, artW, artH, params);
@@ -1312,155 +1250,15 @@
       }
     }
 
-    // 2) Sparkly Anime Eye Catchlights
-    if (params.eyeSparkle) {
-      for (const [ex, ey] of [[lx, ly], [rx, ry]]) {
-        const sr = eyeDist * 0.088;
-        ctx.save();
-        ctx.fillStyle = "rgba(255,255,255,0.92)";
-        ctx.beginPath();
-        ctx.arc(ex - sr * 1.15, ey - sr * 1.0, sr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(ex + sr * 1.1, ey + sr * 1.05, sr * 0.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+    // 2) Render all selected items from the 50-item cute decorations library
+    if (window.DECO_MAP && Array.isArray(params.decorations) && params.decorations.length) {
+      const geom = { fx, fy, lx, ly, rx, ry, eyeDist, headAngle, minDim, artX, artY, sw: artW, sh: artH, inkColor: params.inkColor };
+      for (const id of params.decorations) {
+        const item = window.DECO_MAP.get(id);
+        if (item && typeof item.draw === "function") {
+          item.draw(ctx, geom);
+        }
       }
-    }
-
-    // 3) Headwear (auto-placed above face)
-    if (params.headwear !== "none") {
-      ctx.save();
-      ctx.translate(fx, fy - eyeDist * 1.15);
-      ctx.rotate(headAngle);
-      const s = eyeDist * 0.62;
-      const strokeW = Math.max(2.5, s * 0.09);
-      ctx.strokeStyle = params.inkColor;
-      ctx.lineJoin = "round";
-
-      if (params.headwear === "cat") {
-        for (const side of [-1, 1]) {
-          ctx.save();
-          ctx.translate(side * s * 1.15, 0);
-          ctx.rotate(side * 0.24);
-          ctx.fillStyle = "#fff8f4";
-          ctx.lineWidth = strokeW;
-          ctx.beginPath();
-          ctx.moveTo(-s * 0.62, s * 0.42);
-          ctx.quadraticCurveTo(-s * 0.18, -s * 0.95, 0, -s * 0.92);
-          ctx.quadraticCurveTo(s * 0.2, -s * 0.95, s * 0.62, s * 0.42);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-
-          ctx.fillStyle = "#ffa8bd";
-          ctx.beginPath();
-          ctx.moveTo(-s * 0.34, s * 0.24);
-          ctx.quadraticCurveTo(0, -s * 0.58, 0, -s * 0.56);
-          ctx.quadraticCurveTo(0, -s * 0.58, s * 0.34, s * 0.24);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        }
-      } else if (params.headwear === "bunny") {
-        for (const side of [-1, 1]) {
-          ctx.save();
-          ctx.translate(side * s * 0.72, -s * 0.05);
-          ctx.rotate(side * 0.14);
-          ctx.fillStyle = "#fff9f5";
-          ctx.lineWidth = strokeW;
-          ctx.beginPath();
-          ctx.ellipse(0, -s * 0.85, s * 0.42, s * 1.15, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          ctx.fillStyle = "#ffb3c6";
-          ctx.beginPath();
-          ctx.ellipse(0, -s * 0.82, s * 0.22, s * 0.78, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-      } else if (params.headwear === "ribbon") {
-        ctx.translate(s * 0.85, -s * 0.1);
-        ctx.rotate(0.28);
-        ctx.fillStyle = "#ff6b85";
-        ctx.lineWidth = strokeW * 0.85;
-        // Left & right loops
-        for (const side of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.bezierCurveTo(side * s * 0.85, -s * 0.78, side * s * 1.05, s * 0.58, 0, 0.04 * s);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-        ctx.fillStyle = "#ffe0e6";
-        ctx.beginPath();
-        ctx.arc(0, 0, s * 0.24, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else if (params.headwear === "crown") {
-        ctx.translate(0, -s * 0.15);
-        ctx.fillStyle = "#ffd166";
-        ctx.lineWidth = strokeW * 0.85;
-        ctx.beginPath();
-        ctx.moveTo(-s * 0.78, s * 0.35);
-        ctx.lineTo(-s * 0.92, -s * 0.48);
-        ctx.lineTo(-s * 0.34, -s * 0.05);
-        ctx.lineTo(0, -s * 0.75);
-        ctx.lineTo(s * 0.34, -s * 0.05);
-        ctx.lineTo(s * 0.92, -s * 0.48);
-        ctx.lineTo(s * 0.78, s * 0.35);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Gems
-        ctx.fillStyle = "#ff6b85";
-        ctx.beginPath();
-        ctx.arc(0, s * 0.08, s * 0.11, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.restore();
-    }
-
-    // 4) Anime Sweat Drop
-    if (params.sweat) {
-      const sx = rx + eyeDist * 0.72;
-      const sy = ry - eyeDist * 0.56;
-      const ss = eyeDist * 0.32;
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.fillStyle = "#91d8ff";
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = Math.max(2, ss * 0.14);
-      ctx.beginPath();
-      ctx.moveTo(0, -ss);
-      ctx.quadraticCurveTo(ss * 0.78, ss * 0.25, 0, ss * 0.65);
-      ctx.quadraticCurveTo(-ss * 0.78, ss * 0.25, 0, -ss);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.ellipse(-ss * 0.16, ss * 0.05, ss * 0.1, ss * 0.22, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 5) Floating Sparkles / Hearts / Music Notes
-    if (params.sparkles) {
-      drawSparkle(ctx, fx - eyeDist * 1.48, fy - eyeDist * 0.92, minDim * 0.052, "#ffd166");
-      drawSparkle(ctx, fx + eyeDist * 1.56, fy - eyeDist * 0.52, minDim * 0.04, "#ff99b8");
-      drawSparkle(ctx, fx - eyeDist * 1.25, fy + eyeDist * 0.68, minDim * 0.032, "#74c0fc");
-    }
-    if (params.hearts) {
-      drawHeartIcon(ctx, fx + eyeDist * 1.38, fy - eyeDist * 1.05, minDim * 0.068, "#ff6b85", 0.22);
-      drawHeartIcon(ctx, fx - eyeDist * 1.52, fy - eyeDist * 0.22, minDim * 0.048, "#ffa8bd", -0.25);
-    }
-    if (params.notes) {
-      drawMusicNote(ctx, fx + eyeDist * 1.58, fy - eyeDist * 0.96, minDim * 0.062, "#ff87ab");
     }
   }
 
@@ -1491,148 +1289,176 @@
     return out;
   }
 
+  function getBaseFrameKey(sw, sh, params) {
+    return JSON.stringify([
+      sw, sh,
+      params.style, params.smooth, params.cel, params.line, params.lineThreshold,
+      params.inkColor, params.sat, params.bright, params.warm, params.pixelGrid,
+      params.headBulge, params.faceRadius, params.eyeScale, params.eyeRadius, params.squish,
+      params.shape, params.border, params.shadow, params.bgColor,
+      params.bgRemove, params.bgTolerance, params.bgFeather,
+      params.blush,
+      Array.isArray(params.decorations) ? [...params.decorations].sort().join(",") : "",
+      params.caption.trim().length > 0,
+      params.anchors.face.x.toFixed(4), params.anchors.face.y.toFixed(4),
+      params.anchors.leftEye.x.toFixed(4), params.anchors.leftEye.y.toFixed(4),
+      params.anchors.rightEye.x.toFixed(4), params.anchors.rightEye.y.toFixed(4),
+    ]);
+  }
+
   /* --------------------------- Main Render Pipeline -------------------------- */
   function renderChibiPipeline(srcCanvas, targetCanvas, params, isExport) {
     const sw = srcCanvas.width;
     const sh = srcCanvas.height;
     const resScale = Math.max(1, Math.max(sw, sh) / PREVIEW_MAX_DIM);
+    const baseKey = isExport ? null : getBaseFrameKey(sw, sh, params);
 
-    // 1) Read source pixels (+ optional border flood-fill cutout)
-    const srcWork = makeCanvas(sw, sh);
-    const sctx = srcWork.getContext("2d", { willReadFrequently: true });
-    sctx.drawImage(srcCanvas, 0, 0);
-    let imgData = sctx.getImageData(0, 0, sw, sh);
-
-    if (params.bgRemove) {
-      applySimpleBgRemove(imgData, params.bgTolerance, params.bgFeather);
-    }
-
-    // 2) Chibi geometric warp (big head, big eyes, compact proportion)
-    imgData = warpChibi(imgData, params);
-
-    // 3) Smooth + Stylize (or Pixel Art chibi)
-    let artCanvas;
-    if (params.style === "pixel") {
-      const smoothed = smoothImage(imgData, Math.max(30, params.smooth * 0.8), resScale);
-      const stylized = stylizePixels(smoothed, params);
-      const tmp = makeCanvas(sw, sh);
-      tmp.getContext("2d").putImageData(stylized, 0, 0);
-
-      const gridW = params.pixelGrid;
-      const gridH = Math.max(16, Math.round((sh / sw) * gridW));
-      const small = makeCanvas(gridW, gridH);
-      const smCtx = small.getContext("2d");
-      smCtx.imageSmoothingEnabled = true;
-      smCtx.drawImage(tmp, 0, 0, gridW, gridH);
-
-      artCanvas = makeCanvas(sw, sh);
-      const actx = artCanvas.getContext("2d");
-      actx.imageSmoothingEnabled = false;
-      actx.drawImage(small, 0, 0, sw, sh);
+    let base;
+    if (!isExport && cachedBaseFrame && cachedBaseFrame.key === baseKey) {
+      base = cachedBaseFrame;
     } else {
-      const smoothed = smoothImage(imgData, params.smooth, resScale);
-      const stylized = stylizePixels(smoothed, params);
-      artCanvas = makeCanvas(sw, sh);
-      artCanvas.getContext("2d").putImageData(stylized, 0, 0);
+      // 1) Read source pixels (+ optional border flood-fill cutout)
+      const srcWork = makeCanvas(sw, sh);
+      const sctx = srcWork.getContext("2d", { willReadFrequently: true });
+      sctx.drawImage(srcCanvas, 0, 0);
+      let imgData = sctx.getImageData(0, 0, sw, sh);
+
+      if (params.bgRemove) {
+        applySimpleBgRemove(imgData, params.bgTolerance, params.bgFeather);
+      }
+
+      // 2) Chibi geometric warp (big head, big eyes, compact proportion)
+      imgData = warpChibi(imgData, params);
+
+      // 3) Smooth + Stylize (or Pixel Art chibi)
+      let artCanvas;
+      if (params.style === "pixel") {
+        const smoothed = smoothImage(imgData, Math.max(30, params.smooth * 0.8), resScale);
+        const stylized = stylizePixels(smoothed, params);
+        const tmp = makeCanvas(sw, sh);
+        tmp.getContext("2d").putImageData(stylized, 0, 0);
+
+        const gridW = params.pixelGrid;
+        const gridH = Math.max(16, Math.round((sh / sw) * gridW));
+        const small = makeCanvas(gridW, gridH);
+        const smCtx = small.getContext("2d");
+        smCtx.imageSmoothingEnabled = true;
+        smCtx.drawImage(tmp, 0, 0, gridW, gridH);
+
+        artCanvas = makeCanvas(sw, sh);
+        const actx = artCanvas.getContext("2d");
+        actx.imageSmoothingEnabled = false;
+        actx.drawImage(small, 0, 0, sw, sh);
+      } else {
+        const smoothed = smoothImage(imgData, params.smooth, resScale);
+        const stylized = stylizePixels(smoothed, params);
+        artCanvas = makeCanvas(sw, sh);
+        artCanvas.getContext("2d").putImageData(stylized, 0, 0);
+      }
+
+      // 4) Layout padding for white sticker border, drop shadow, headwear & caption
+      const borderPx = (params.border / 460) * Math.max(sw, sh);
+      const shadowBlur = (params.shadow / 100) * Math.max(sw, sh) * 0.045;
+      const shadowOffsetY = shadowBlur * 0.36;
+      const captionExtra = params.caption.trim() ? Math.round(Math.max(sw, sh) * 0.085) : 0;
+      const pad = Math.ceil(borderPx + shadowBlur * 1.45 + 8 * resScale);
+      const hasHead = window.hasHeadwearDecoration && window.hasHeadwearDecoration(params.decorations);
+      const topExtra = hasHead ? Math.round(Math.max(sw, sh) * 0.08) : 0;
+
+      const outW = sw + pad * 2;
+      const outH = sh + pad * 2 + topExtra + captionExtra;
+      const baseCanvas = makeCanvas(outW, outH);
+      const bctx = baseCanvas.getContext("2d");
+      bctx.clearRect(0, 0, outW, outH);
+
+      // Optional solid background (prevents transparent PNG from turning white in LINE chat bubbles)
+      if (params.bgColor && params.bgColor !== "transparent") {
+        bctx.fillStyle = params.bgColor;
+        bctx.fillRect(0, 0, outW, outH);
+      }
+
+      const artX = pad;
+      const artY = pad + topExtra;
+      const hasVectorShape = params.shape !== "none";
+
+      // Draw shaped sticker or die-cut transparent sticker
+      if (hasVectorShape) {
+        const masked = makeCanvas(sw, sh);
+        const mctx = masked.getContext("2d");
+        traceShapePath(mctx, params.shape, 0, 0, sw, sh);
+        mctx.clip();
+        mctx.drawImage(artCanvas, 0, 0);
+
+        if (borderPx > 0 || shadowBlur > 0) {
+          bctx.save();
+          if (shadowBlur > 0) {
+            bctx.shadowColor = "rgba(58, 41, 40, 0.24)";
+            bctx.shadowBlur = shadowBlur;
+            bctx.shadowOffsetY = shadowOffsetY;
+          }
+          traceShapePath(bctx, params.shape, artX, artY, sw, sh);
+          if (borderPx > 0) {
+            bctx.lineJoin = "round";
+            bctx.lineWidth = borderPx * 2;
+            bctx.strokeStyle = "#ffffff";
+            bctx.stroke();
+          }
+          bctx.fillStyle = "#ffffff";
+          if (params.bgRemove) {
+            bctx.restore();
+            if (borderPx > 0) {
+              bctx.save();
+              bctx.lineJoin = "round";
+              bctx.lineWidth = borderPx * 2;
+              bctx.strokeStyle = "#ffffff";
+              traceShapePath(bctx, params.shape, artX, artY, sw, sh);
+              bctx.stroke();
+              bctx.restore();
+            }
+          } else {
+            bctx.fill();
+            bctx.restore();
+          }
+        }
+
+        bctx.drawImage(masked, artX, artY);
+      } else {
+        if (borderPx > 0) {
+          const paddedArt = makeCanvas(outW, outH);
+          paddedArt.getContext("2d").drawImage(artCanvas, artX, artY);
+          const dieCut = createDieCutSilhouette(paddedArt, borderPx);
+          bctx.save();
+          if (shadowBlur > 0) {
+            bctx.shadowColor = "rgba(58, 41, 40, 0.24)";
+            bctx.shadowBlur = shadowBlur;
+            bctx.shadowOffsetY = shadowOffsetY;
+          }
+          bctx.drawImage(dieCut, 0, 0);
+          bctx.restore();
+        } else if (shadowBlur > 0) {
+          bctx.save();
+          bctx.shadowColor = "rgba(58, 41, 40, 0.24)";
+          bctx.shadowBlur = shadowBlur;
+          bctx.shadowOffsetY = shadowOffsetY;
+          bctx.drawImage(artCanvas, artX, artY);
+          bctx.restore();
+        }
+        bctx.drawImage(artCanvas, artX, artY);
+      }
+
+      // 5) Cute overlays (blush, headwear, floating anime symbols)
+      drawCuteOverlays(bctx, artX, artY, sw, sh, params);
+
+      base = { canvas: baseCanvas, artX, artY, sw, sh, outW, outH, borderPx, shadowBlur, shadowOffsetY, key: baseKey };
+      if (!isExport) cachedBaseFrame = base;
     }
 
-    // 4) Layout padding for white sticker border, drop shadow, headwear & caption
-    const borderPx = (params.border / 460) * Math.max(sw, sh);
-    const shadowBlur = (params.shadow / 100) * Math.max(sw, sh) * 0.045;
-    const shadowOffsetY = shadowBlur * 0.36;
-    const captionExtra = params.caption.trim() ? Math.round(Math.max(sw, sh) * 0.085) : 0;
-    const pad = Math.ceil(borderPx + shadowBlur * 1.45 + 8 * resScale);
-    const topExtra = params.headwear !== "none" ? Math.round(Math.max(sw, sh) * 0.06) : 0;
-
-    const outW = sw + pad * 2;
-    const outH = sh + pad * 2 + topExtra + captionExtra;
-    targetCanvas.width = outW;
-    targetCanvas.height = outH;
-
+    const { canvas: baseCanvas, artX, artY, outW, outH, borderPx, shadowBlur, shadowOffsetY } = base;
+    if (targetCanvas.width !== outW) targetCanvas.width = outW;
+    if (targetCanvas.height !== outH) targetCanvas.height = outH;
     const ctx = targetCanvas.getContext("2d");
     ctx.clearRect(0, 0, outW, outH);
-
-    // Optional solid background (prevents transparent PNG from turning white in LINE chat bubbles)
-    if (params.bgColor && params.bgColor !== "transparent") {
-      ctx.fillStyle = params.bgColor;
-      ctx.fillRect(0, 0, outW, outH);
-    }
-
-    const artX = pad;
-    const artY = pad + topExtra;
-    const hasVectorShape = params.shape !== "none";
-
-    // Draw shaped sticker or die-cut transparent sticker
-    if (hasVectorShape) {
-      // Mask artwork to shape
-      const masked = makeCanvas(sw, sh);
-      const mctx = masked.getContext("2d");
-      traceShapePath(mctx, params.shape, 0, 0, sw, sh);
-      mctx.clip();
-      mctx.drawImage(artCanvas, 0, 0);
-
-      // White border + drop shadow behind shaped sticker
-      if (borderPx > 0 || shadowBlur > 0) {
-        ctx.save();
-        if (shadowBlur > 0) {
-          ctx.shadowColor = "rgba(58, 41, 40, 0.24)";
-          ctx.shadowBlur = shadowBlur;
-          ctx.shadowOffsetY = shadowOffsetY;
-        }
-        traceShapePath(ctx, params.shape, artX, artY, sw, sh);
-        if (borderPx > 0) {
-          ctx.lineJoin = "round";
-          ctx.lineWidth = borderPx * 2;
-          ctx.strokeStyle = "#ffffff";
-          ctx.stroke();
-        }
-        ctx.fillStyle = "#ffffff";
-        if (params.bgRemove) {
-          // Keep inner transparency if user enabled bg removal
-          ctx.restore();
-          if (borderPx > 0) {
-            ctx.save();
-            ctx.lineJoin = "round";
-            ctx.lineWidth = borderPx * 2;
-            ctx.strokeStyle = "#ffffff";
-            traceShapePath(ctx, params.shape, artX, artY, sw, sh);
-            ctx.stroke();
-            ctx.restore();
-          }
-        } else {
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-
-      ctx.drawImage(masked, artX, artY);
-    } else {
-      // Free-form / original border with die-cut white border
-      if (borderPx > 0) {
-        const paddedArt = makeCanvas(outW, outH);
-        paddedArt.getContext("2d").drawImage(artCanvas, artX, artY);
-        const dieCut = createDieCutSilhouette(paddedArt, borderPx);
-        ctx.save();
-        if (shadowBlur > 0) {
-          ctx.shadowColor = "rgba(58, 41, 40, 0.24)";
-          ctx.shadowBlur = shadowBlur;
-          ctx.shadowOffsetY = shadowOffsetY;
-        }
-        ctx.drawImage(dieCut, 0, 0);
-        ctx.restore();
-      } else if (shadowBlur > 0) {
-        ctx.save();
-        ctx.shadowColor = "rgba(58, 41, 40, 0.24)";
-        ctx.shadowBlur = shadowBlur;
-        ctx.shadowOffsetY = shadowOffsetY;
-        ctx.drawImage(artCanvas, artX, artY);
-        ctx.restore();
-      }
-      ctx.drawImage(artCanvas, artX, artY);
-    }
-
-    // 5) Cute overlays (blush, sparkle eyes, headwear, floating anime symbols)
-    drawCuteOverlays(ctx, artX, artY, sw, sh, params);
+    ctx.drawImage(baseCanvas, 0, 0);
 
     // 6) Optional cute sticker caption (auto bottom or user-dragged position)
     const text = params.caption.trim();
@@ -1695,7 +1521,17 @@
     });
   }
 
-  /* ------------------------ Interactive SVG Guides --------------------------- */
+  /* ------------------------ Interactive Guides & Drag ------------------------ */
+  function syncCaptionPositionSliders() {
+    if (!lastRenderGeometry || !lastRenderGeometry.captionBox) return;
+    const xPct = Math.round((lastRenderGeometry.captionBox.x / lastRenderGeometry.outW) * 100);
+    const yPct = Math.round((lastRenderGeometry.captionBox.y / lastRenderGeometry.outH) * 100);
+    $("ctrlCaptionX").value = clamp(xPct, 6, 94);
+    $("valCaptionX").textContent = `${clamp(xPct, 6, 94)}%`;
+    $("ctrlCaptionY").value = clamp(yPct, 6, 94);
+    $("valCaptionY").textContent = `${clamp(yPct, 6, 94)}%`;
+  }
+
   function renderGuides() {
     const svg = el.guideOverlay;
     const hasCaption = Boolean(lastRenderGeometry && lastRenderGeometry.captionBox);
@@ -1757,59 +1593,116 @@
           ${labelMarkup}
         </g>
       `;
+      syncCaptionPositionSliders();
     }
 
+    // Only rebuild SVG when idle or dragging non-caption handle (during caption drag we move transform directly!)
+    if (draggingHandle === "caption") {
+      const capEl = svg.querySelector('[data-handle="caption"]');
+      if (capEl && captionBox) {
+        capEl.setAttribute("transform", `translate(${captionBox.x}, ${captionBox.y}) rotate(${captionBox.rot})`);
+        return;
+      }
+    }
     svg.innerHTML = markup;
   }
 
-  function pointerToOutputNormalized(ev) {
+  function pointerToCanvasViewBox(ev) {
     if (!lastRenderGeometry) return null;
-    const rect = el.guideOverlay.getBoundingClientRect();
+    const rect = el.previewCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const { outW, outH } = lastRenderGeometry;
     return {
-      x: clamp((ev.clientX - rect.left) / rect.width, 0.02, 0.98),
-      y: clamp((ev.clientY - rect.top) / rect.height, 0.02, 0.98),
+      nx: clamp((ev.clientX - rect.left) / rect.width, 0.02, 0.98),
+      ny: clamp((ev.clientY - rect.top) / rect.height, 0.02, 0.98),
+      vx: ((ev.clientX - rect.left) / rect.width) * outW,
+      vy: ((ev.clientY - rect.top) / rect.height) * outH,
     };
+  }
+
+  function hitTestHandle(ev) {
+    if (!lastRenderGeometry || isComparing) return null;
+    const p = pointerToCanvasViewBox(ev);
+    if (!p) return null;
+    const { artX, artY, artW, artH, captionBox } = lastRenderGeometry;
+    const minDim = Math.min(artW, artH);
+
+    // 1) Caption rotated bounding box (generous padding for effortless mouse & touch drag)
+    if (captionBox) {
+      const dx = p.vx - captionBox.x;
+      const dy = p.vy - captionBox.y;
+      const ang = -(captionBox.rot * Math.PI) / 180;
+      const lx = dx * Math.cos(ang) - dy * Math.sin(ang);
+      const ly = dx * Math.sin(ang) + dy * Math.cos(ang);
+      const padHit = Math.max(18, minDim * 0.045);
+      if (Math.abs(lx) <= captionBox.w / 2 + padHit && Math.abs(ly) <= captionBox.h / 2 + padHit) {
+        return "caption";
+      }
+    }
+
+    // 2) Face & eye guide handles
+    if (state.showGuides) {
+      const hitR = Math.max(22, minDim * 0.055);
+      const leftEyeX = artX + state.anchors.leftEye.x * artW;
+      const leftEyeY = artY + state.anchors.leftEye.y * artH;
+      if (Math.hypot(p.vx - leftEyeX, p.vy - leftEyeY) <= hitR) return "leftEye";
+
+      const rightEyeX = artX + state.anchors.rightEye.x * artW;
+      const rightEyeY = artY + state.anchors.rightEye.y * artH;
+      if (Math.hypot(p.vx - rightEyeX, p.vy - rightEyeY) <= hitR) return "rightEye";
+
+      const faceX = artX + state.anchors.face.x * artW;
+      const faceY = artY + state.anchors.face.y * artH;
+      if (Math.hypot(p.vx - faceX, p.vy - faceY) <= hitR + 6) return "face";
+    }
+
+    return null;
   }
 
   function pointerToNormalized(ev) {
-    if (!lastRenderGeometry) return null;
-    const rect = el.guideOverlay.getBoundingClientRect();
-    const { artX, artY, artW, artH, outW, outH } = lastRenderGeometry;
-    const vx = ((ev.clientX - rect.left) / rect.width) * outW;
-    const vy = ((ev.clientY - rect.top) / rect.height) * outH;
+    const p = pointerToCanvasViewBox(ev);
+    if (!p) return null;
+    const { artX, artY, artW, artH } = lastRenderGeometry;
     return {
-      x: clamp((vx - artX) / artW, 0.04, 0.96),
-      y: clamp((vy - artY) / artH, 0.04, 0.96),
+      x: clamp((p.vx - artX) / artW, 0.04, 0.96),
+      y: clamp((p.vy - artY) / artH, 0.04, 0.96),
     };
   }
 
-  el.guideOverlay.addEventListener("pointerdown", (ev) => {
-    const g = ev.target.closest("[data-handle]");
-    if (!g) return;
+  el.canvasStack.addEventListener("pointerdown", (ev) => {
+    const hit = hitTestHandle(ev);
+    if (!hit) return;
     ev.preventDefault();
-    draggingHandle = g.getAttribute("data-handle");
-    if (draggingHandle === "caption" && lastRenderGeometry && lastRenderGeometry.captionBox) {
-      const ptr = pointerToOutputNormalized(ev);
-      const { captionBox, outW, outH } = lastRenderGeometry;
+    draggingHandle = hit;
+    if (hit === "caption" && lastRenderGeometry.captionBox) {
+      const p = pointerToCanvasViewBox(ev);
       captionDragOffset = {
-        x: captionBox.x / outW - ptr.x,
-        y: captionBox.y / outH - ptr.y,
+        x: lastRenderGeometry.captionBox.x / lastRenderGeometry.outW - p.nx,
+        y: lastRenderGeometry.captionBox.y / lastRenderGeometry.outH - p.ny,
       };
     }
-    el.guideOverlay.setPointerCapture(ev.pointerId);
+    el.canvasStack.style.cursor = "grabbing";
   });
 
-  el.guideOverlay.addEventListener("pointermove", (ev) => {
-    if (!draggingHandle) return;
+  window.addEventListener("pointermove", (ev) => {
+    if (!draggingHandle) {
+      if (!el.canvasStack.hidden && previewSourceCanvas) {
+        const hover = hitTestHandle(ev);
+        el.canvasStack.style.cursor = hover === "caption" ? "move" : hover ? "grab" : "default";
+      }
+      return;
+    }
 
     if (draggingHandle === "caption") {
-      const ptr = pointerToOutputNormalized(ev);
-      if (!ptr) return;
+      const p = pointerToCanvasViewBox(ev);
+      if (!p) return;
       state.captionPos = {
-        x: clamp(ptr.x + captionDragOffset.x, 0.06, 0.94),
-        y: clamp(ptr.y + captionDragOffset.y, 0.06, 0.94),
+        x: clamp(p.nx + captionDragOffset.x, 0.06, 0.94),
+        y: clamp(p.ny + captionDragOffset.y, 0.06, 0.94),
       };
-      scheduleRender();
+      // Instant 60fps redraw using cached base frame!
+      renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
+      renderGuides();
       return;
     }
 
@@ -1830,13 +1723,19 @@
     scheduleRender();
   });
 
-  const endDrag = () => { draggingHandle = null; };
-  el.guideOverlay.addEventListener("pointerup", endDrag);
-  el.guideOverlay.addEventListener("pointercancel", endDrag);
+  const endDrag = () => {
+    if (!draggingHandle) return;
+    draggingHandle = null;
+    el.canvasStack.style.cursor = "default";
+    renderGuides();
+  };
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
 
   /* -------------------------- Load Photo & Export ---------------------------- */
   function loadSourceImage(img, label) {
     originalImage = img;
+    cachedBaseFrame = null;
     const pDim = fitWithin(img.width, img.height, PREVIEW_MAX_DIM);
     previewSourceCanvas = makeCanvas(pDim.width, pDim.height);
     previewSourceCanvas.getContext("2d").drawImage(img, 0, 0, pDim.width, pDim.height);
@@ -1864,7 +1763,11 @@
     el.sizeIndicator.textContent = `${label} · ${img.width} × ${img.height}`;
 
     scheduleRender();
-    showToast("已自動定位臉部！可拖曳畫布上的黃點與粉點微調");
+    showToast(
+      state.showGuides
+        ? "已載入相片！可拖曳畫布上的黃點與粉點微調臉部"
+        : "已載入相片！（臉部輔助點已關閉，可隨時從左上角開啟）"
+    );
   }
 
   function handleFile(file) {
@@ -2091,23 +1994,16 @@
     $("ctrlCaptionRotate").value = state.captionRotate;
     $("valCaptionRotate").textContent = `${state.captionRotate}°`;
     $("ctrlBgRemove").checked = state.bgRemove;
-    $("ctrlEyeSparkle").checked = state.eyeSparkle;
-    $("ctrlSparkles").checked = state.sparkles;
-    $("ctrlHearts").checked = state.hearts;
-    $("ctrlNotes").checked = state.notes;
-    $("ctrlSweat").checked = state.sweat;
 
     el.pixelSizeRow.hidden = state.style !== "pixel";
-    el.toggleGuidesBtn.classList.toggle("active", state.showGuides);
+    updateGuideToggleUI();
+    updateDecoSelectionUI();
 
     document.querySelectorAll("#presetGrid .preset-card").forEach((b) => {
       b.classList.toggle("active", b.dataset.preset === state.preset);
     });
     document.querySelectorAll("#shapeGrid .shape-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.shape === state.shape);
-    });
-    document.querySelectorAll("#headwearGrid .chip-option").forEach((b) => {
-      b.classList.toggle("active", b.dataset.headwear === state.headwear);
     });
     document.querySelectorAll("#inkColorPills .color-dot").forEach((b) => {
       b.classList.toggle("active", b.dataset.color.toLowerCase() === state.inkColor.toLowerCase());
@@ -2137,11 +2033,6 @@
   // Checkboxes
   const checkBindings = [
     ["ctrlBgRemove", "bgRemove"],
-    ["ctrlEyeSparkle", "eyeSparkle"],
-    ["ctrlSparkles", "sparkles"],
-    ["ctrlHearts", "hearts"],
-    ["ctrlNotes", "notes"],
-    ["ctrlSweat", "sweat"],
   ];
   for (const [id, key] of checkBindings) {
     $(id).addEventListener("change", (e) => {
@@ -2163,6 +2054,28 @@
   $("ctrlCaptionRotate").addEventListener("input", (e) => {
     state.captionRotate = Number(e.target.value);
     $("valCaptionRotate").textContent = `${state.captionRotate}°`;
+    scheduleRender();
+  });
+  $("ctrlCaptionX").addEventListener("input", (e) => {
+    const xPct = Number(e.target.value);
+    const curY = state.captionPos
+      ? state.captionPos.y
+      : lastRenderGeometry && lastRenderGeometry.captionBox
+        ? lastRenderGeometry.captionBox.y / lastRenderGeometry.outH
+        : 0.92;
+    state.captionPos = { x: xPct / 100, y: clamp(curY, 0.06, 0.94) };
+    $("valCaptionX").textContent = `${xPct}%`;
+    scheduleRender();
+  });
+  $("ctrlCaptionY").addEventListener("input", (e) => {
+    const yPct = Number(e.target.value);
+    const curX = state.captionPos
+      ? state.captionPos.x
+      : lastRenderGeometry && lastRenderGeometry.captionBox
+        ? lastRenderGeometry.captionBox.x / lastRenderGeometry.outW
+        : 0.5;
+    state.captionPos = { x: clamp(curX, 0.06, 0.94), y: yPct / 100 };
+    $("valCaptionY").textContent = `${yPct}%`;
     scheduleRender();
   });
   document.querySelectorAll("#captionPosPresets [data-cpos]").forEach((btn) => {
@@ -2233,7 +2146,7 @@
       const pKey = btn.dataset.preset;
       const preset = PRESETS[pKey];
       if (!preset) return;
-      Object.assign(state, preset, { preset: pKey });
+      Object.assign(state, preset, { preset: pKey, decorations: [...(preset.decorations || [])] });
       syncControlsFromState();
       scheduleRender();
       showToast(`已套用「${btn.querySelector(".preset-name").textContent}」風格`);
@@ -2249,14 +2162,114 @@
     });
   });
 
-  // Headwear
-  document.querySelectorAll("#headwearGrid .chip-option").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.headwear = btn.dataset.headwear;
-      syncControlsFromState();
-      scheduleRender();
+  // 50-item Cute Decorations Library UI
+  function renderDecoCategoryBar() {
+    const bar = $("decoCategoryBar");
+    if (!bar || !window.DECO_CATEGORIES) return;
+    bar.innerHTML = window.DECO_CATEGORIES.map((c) => {
+      const count = c.id === "all"
+        ? window.DECO_CATALOG.length
+        : window.DECO_CATALOG.filter((d) => d.category === c.id).length;
+      const active = activeDecoCategory === c.id ? " active" : "";
+      return `<button class="deco-cat-btn${active}" data-dcat="${c.id}" type="button">${c.label} (${count})</button>`;
+    }).join("");
+    bar.querySelectorAll(".deco-cat-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        activeDecoCategory = b.dataset.dcat;
+        renderDecoCategoryBar();
+        renderDecoCatalogGrid();
+      });
     });
-  });
+  }
+
+  function renderDecoCatalogGrid() {
+    const grid = $("decoCatalogGrid");
+    if (!grid || !window.DECO_CATALOG) return;
+    const q = decoSearchQuery.trim().toLowerCase();
+    const selected = new Set(state.decorations || []);
+    const list = window.DECO_CATALOG.filter((d) => {
+      if (activeDecoCategory !== "all" && d.category !== activeDecoCategory) return false;
+      if (q && !d.name.toLowerCase().includes(q) && !d.id.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (!list.length) {
+      grid.innerHTML = "";
+      const emptyEl = document.createElement("div");
+      emptyEl.className = "deco-empty";
+      emptyEl.textContent = `找不到符合「${decoSearchQuery}」的裝飾`;
+      grid.appendChild(emptyEl);
+      return;
+    }
+
+    grid.innerHTML = list.map((d) => {
+      const active = selected.has(d.id) ? " active" : "";
+      return `<button class="deco-item-btn${active}" data-deco="${d.id}" type="button" title="${d.name}">
+        <span class="deco-item-icon">${d.icon}</span>
+        <span class="deco-item-name">${d.name}</span>
+      </button>`;
+    }).join("");
+
+    grid.querySelectorAll(".deco-item-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        const id = b.dataset.deco;
+        const arr = state.decorations || [];
+        const idx = arr.indexOf(id);
+        if (idx >= 0) arr.splice(idx, 1);
+        else arr.push(id);
+        state.decorations = arr;
+        updateDecoSelectionUI();
+        scheduleRender();
+      });
+    });
+  }
+
+  function updateDecoSelectionUI() {
+    const badge = $("decoCountBadge");
+    if (badge) badge.textContent = `已選 ${(state.decorations || []).length}`;
+    const selected = new Set(state.decorations || []);
+    document.querySelectorAll("#decoCatalogGrid .deco-item-btn").forEach((b) => {
+      b.classList.toggle("active", selected.has(b.dataset.deco));
+    });
+  }
+
+  const decoSearchEl = $("decoSearchInput");
+  if (decoSearchEl) {
+    decoSearchEl.addEventListener("input", (e) => {
+      decoSearchQuery = e.target.value;
+      renderDecoCatalogGrid();
+    });
+  }
+  const decoClearEl = $("decoClearBtn");
+  if (decoClearEl) {
+    decoClearEl.addEventListener("click", () => {
+      state.decorations = [];
+      updateDecoSelectionUI();
+      scheduleRender();
+      showToast("已清除所有裝飾");
+    });
+  }
+  const decoRandomEl = $("decoRandomBtn");
+  if (decoRandomEl) {
+    decoRandomEl.addEventListener("click", () => {
+      if (!window.DECO_CATALOG) return;
+      const headItems = window.DECO_CATALOG.filter((d) => d.isHeadwear);
+      const otherItems = window.DECO_CATALOG.filter((d) => !d.isHeadwear);
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)].id;
+      const chosen = [pick(headItems)];
+      const firstOther = pick(otherItems);
+      chosen.push(firstOther);
+      const secondOther = pick(otherItems);
+      if (secondOther !== firstOther) chosen.push(secondOther);
+      state.decorations = chosen;
+      updateDecoSelectionUI();
+      scheduleRender();
+      showToast("已幫你隨機搭配可愛裝飾 ✨");
+    });
+  }
+
+  renderDecoCategoryBar();
+  renderDecoCatalogGrid();
 
   // Tabs
   document.querySelectorAll(".tab-btn").forEach((tab) => {
@@ -2306,11 +2319,33 @@
     triggerBlobDownload(preparedExport.blob, preparedExport.filename, preparedExport.width, preparedExport.height);
   });
 
-  el.toggleGuidesBtn.addEventListener("click", () => {
-    state.showGuides = !state.showGuides;
+  function updateGuideToggleUI() {
     el.toggleGuidesBtn.classList.toggle("active", state.showGuides);
+    if (el.toggleGuidesText) {
+      el.toggleGuidesText.textContent = state.showGuides ? "臉部輔助點：顯示" : "臉部輔助點：關閉";
+    }
+    if (el.ctrlShowGuides) {
+      el.ctrlShowGuides.checked = state.showGuides;
+    }
+  }
+
+  function setShowGuides(visible, notify = true) {
+    state.showGuides = Boolean(visible);
+    updateGuideToggleUI();
     renderGuides();
+    if (notify) {
+      showToast(state.showGuides ? "已顯示臉部對齊輔助點" : "已關閉臉部對齊輔助點");
+    }
+  }
+
+  el.toggleGuidesBtn.addEventListener("click", () => {
+    setShowGuides(!state.showGuides, true);
   });
+  if (el.ctrlShowGuides) {
+    el.ctrlShowGuides.addEventListener("change", (e) => {
+      setShowGuides(e.target.checked, true);
+    });
+  }
 
   const autoLocate = () => {
     if (!previewSourceCanvas) return;

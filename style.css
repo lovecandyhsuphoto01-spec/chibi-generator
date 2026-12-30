@@ -479,6 +479,10 @@ select {
   display: none;
 }
 
+.canvas-viewport.has-image .canvas-stack {
+  touch-action: none;
+}
+
 #previewCanvas,
 #originalCanvas {
   display: block;
@@ -488,6 +492,8 @@ select {
   height: auto;
   object-fit: contain;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 
 #guideOverlay {
@@ -499,14 +505,8 @@ select {
   overflow: visible;
 }
 
-#guideOverlay.visible .guide-handle {
-  pointer-events: auto;
-  cursor: grab;
-  touch-action: none;
-}
-
-#guideOverlay.visible .guide-handle:active {
-  cursor: grabbing;
+.guide-handle {
+  pointer-events: none;
 }
 
 .guide-line {
@@ -1049,6 +1049,134 @@ input[type="color"] {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
+}
+
+/* 50-item Cute Decorations Library */
+.deco-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.deco-header .section-title {
+  margin: 0;
+}
+
+.deco-count {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.deco-tools {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.deco-search {
+  padding: 7px 10px;
+  font-size: 12.5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.deco-tools .chip-option {
+  padding: 6px 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.deco-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.deco-cat-btn {
+  border: 1.5px solid var(--line);
+  background: #fffaf4;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.deco-cat-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary-dark);
+}
+
+.deco-cat-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.deco-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 3px;
+}
+
+.deco-item-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: #fffcf8;
+  color: var(--ink);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.deco-item-btn:hover {
+  border-color: #f3b5c1;
+  background: #fff5f7;
+}
+
+.deco-item-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  box-shadow: 0 2px 0 #f5b6c3;
+}
+
+.deco-item-icon {
+  font-size: 19px;
+  line-height: 1.1;
+}
+
+.deco-item-name {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.deco-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 18px 8px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
 }
 
 .chip-option {
