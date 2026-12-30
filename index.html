@@ -443,14 +443,18 @@
                   </div>
                   <div class="control-row" style="margin:8px 0 0;">
                     <div class="control-label">
-                      <span>裝飾大小</span>
+                      <span>裝飾大小（可拉右下綠點或滾輪縮放）</span>
                       <output id="valDecoScale">100%</output>
                     </div>
-                    <input type="range" id="ctrlDecoScale" min="40" max="220" value="100" />
+                    <div class="zoom-slider-row">
+                      <button class="zoom-step-btn" id="decoScaleDownBtn" type="button" title="縮小 10%">−</button>
+                      <input type="range" id="ctrlDecoScale" min="25" max="300" value="100" />
+                      <button class="zoom-step-btn" id="decoScaleUpBtn" type="button" title="放大 10%">+</button>
+                    </div>
                   </div>
                 </div>
                 <p class="section-hint" style="margin: 8px 0 0;">
-                  小技巧：已勾選的裝飾都可以直接用滑鼠或手指在預覽圖上拖曳移動，點擊後也可在上方調整大小！
+                  小技巧：點選裝飾後可直接拖曳移動、拉動<strong>右下角綠色圓點</strong>或用滑鼠滾輪放大／縮小！
                 </p>
               </div>
 

@@ -569,6 +569,21 @@ select {
   stroke-dasharray: 3 4;
 }
 
+.guide-deco-resize {
+  fill: #12b886;
+  stroke: #ffffff;
+  stroke-width: 2.4;
+}
+
+.guide-deco-resize-icon {
+  stroke: #ffffff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  pointer-events: none;
+}
+
 .guide-label {
   font-size: 11px;
   font-weight: 800;
@@ -1217,6 +1232,45 @@ input[type="color"] {
 .deco-selected-head .chip-option {
   padding: 4px 8px;
   font-size: 11px;
+}
+
+.zoom-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zoom-slider-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.zoom-step-btn {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1.5px solid #8ee5be;
+  background: #ffffff;
+  color: #0b7a59;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.12s ease;
+}
+
+.zoom-step-btn:hover {
+  background: #12b886;
+  border-color: #12b886;
+  color: #fff;
+}
+
+.zoom-step-btn:active {
+  transform: scale(0.94);
 }
 
 .chip-option {

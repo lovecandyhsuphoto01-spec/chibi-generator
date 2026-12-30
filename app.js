@@ -1635,16 +1635,24 @@
     const minDim = Math.min(artW, artH);
     let markup = "";
 
-    // Fast in-place update during active deco drag (never wipe SVG DOM mid-drag!)
-    if (draggingHandle === "deco" && draggingDecoId) {
+    // Fast in-place update during active deco move or resize (never wipe SVG DOM mid-drag!)
+    if ((draggingHandle === "deco" || draggingHandle === "decoResize") && draggingDecoId) {
       const box = decoBoxes.find((b) => b.id === draggingDecoId);
       const rectEl = svg.querySelector(`[data-deco-guide="${draggingDecoId}"]`);
       if (box && rectEl) {
         const pad = Math.max(4, minDim * 0.012);
-        rectEl.setAttribute("x", box.x - pad);
-        rectEl.setAttribute("y", box.y - pad);
-        rectEl.setAttribute("width", box.w + pad * 2);
-        rectEl.setAttribute("height", box.h + pad * 2);
+        const rx = box.x - pad;
+        const ry = box.y - pad;
+        const rw = box.w + pad * 2;
+        const rh = box.h + pad * 2;
+        rectEl.setAttribute("x", rx);
+        rectEl.setAttribute("y", ry);
+        rectEl.setAttribute("width", rw);
+        rectEl.setAttribute("height", rh);
+        const hGroup = svg.querySelector(`[data-deco-resize="${draggingDecoId}"]`);
+        if (hGroup) {
+          hGroup.setAttribute("transform", `translate(${rx + rw}, ${ry + rh})`);
+        }
         return;
       }
     }
@@ -1680,13 +1688,26 @@
       `;
     }
 
-    // Highlight active decoration (and subtle guides on others when showGuides is on)
+    // Highlight active decoration (with bottom-right resize knob!) and subtle guides on others when showGuides is on
     if (hasDecos) {
       for (const box of decoBoxes) {
         const isActive = box.id === activeDecoId;
         if (!isActive && !state.showGuides) continue;
         const pad = Math.max(4, minDim * 0.012);
-        markup += `<rect class="guide-deco-box${isActive ? "" : " inactive"}" data-deco-guide="${box.id}" x="${box.x - pad}" y="${box.y - pad}" width="${box.w + pad * 2}" height="${box.h + pad * 2}" rx="8" />`;
+        const rx = box.x - pad;
+        const ry = box.y - pad;
+        const rw = box.w + pad * 2;
+        const rh = box.h + pad * 2;
+        markup += `<rect class="guide-deco-box${isActive ? "" : " inactive"}" data-deco-guide="${box.id}" x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="8" />`;
+        if (isActive) {
+          const hr = Math.max(8, minDim * 0.023);
+          const ai = hr * 0.42;
+          markup += `
+            <g class="guide-handle" data-deco-resize="${box.id}" transform="translate(${rx + rw}, ${ry + rh})">
+              <circle class="guide-deco-resize" cx="0" cy="0" r="${hr}" />
+              <path class="guide-deco-resize-icon" d="M ${-ai} ${-ai} L ${ai} ${ai} M ${ai} ${ai * 0.15} L ${ai} ${ai} L ${ai * 0.15} ${ai} M ${-ai} ${-ai * 0.15} L ${-ai} ${-ai} L ${-ai * 0.15} ${-ai}" />
+            </g>`;
+        }
       }
     }
 
@@ -1748,6 +1769,19 @@
       const padHit = Math.max(18, minDim * 0.045);
       if (Math.abs(lx) <= captionBox.w / 2 + padHit && Math.abs(ly) <= captionBox.h / 2 + padHit) {
         return { type: "caption" };
+      }
+    }
+
+    // 1.5) Active decoration bottom-right resize handle (generous hit radius for touch & mouse!)
+    if (activeDecoId && decoBoxes && decoBoxes.length) {
+      const ab = decoBoxes.find((b) => b.id === activeDecoId);
+      if (ab) {
+        const pad = Math.max(4, minDim * 0.012);
+        const hx = ab.x + ab.w + pad;
+        const hy = ab.y + ab.h + pad;
+        if (Math.hypot(p.vx - hx, p.vy - hy) <= Math.max(20, minDim * 0.048)) {
+          return { type: "decoResize", id: ab.id };
+        }
       }
     }
 
@@ -1827,15 +1861,53 @@
       };
       updateSelectedDecoBar();
       renderGuides();
+    } else if (hit.type === "decoResize") {
+      draggingDecoId = hit.id;
+      activeDecoId = hit.id;
+      const box = (lastRenderGeometry.decoBoxes || []).find((b) => b.id === hit.id);
+      const tr = state.decoTransforms[hit.id] || { dx: 0, dy: 0, scale: 1 };
+      const startDist = box ? Math.max(12, Math.hypot(p.vx - box.cx, p.vy - box.cy)) : 40;
+      decoDragStart = {
+        cx: box ? box.cx : p.vx,
+        cy: box ? box.cy : p.vy,
+        startDist,
+        startScale: tr.scale || 1,
+      };
+      updateSelectedDecoBar();
     }
-    el.canvasStack.style.cursor = "grabbing";
+    el.canvasStack.style.cursor = hit.type === "decoResize" ? "nwse-resize" : "grabbing";
   });
+
+  // Mouse wheel smoothly enlarges/shrinks hovered or selected decoration
+  el.canvasStack.addEventListener("wheel", (ev) => {
+    if (!previewSourceCanvas || !lastRenderGeometry || isComparing) return;
+    const hit = hitTestHandle(ev);
+    const targetId = hit && (hit.type === "deco" || hit.type === "decoResize")
+      ? hit.id
+      : activeDecoId;
+    if (!targetId || !(state.decorations || []).includes(targetId)) return;
+    ev.preventDefault();
+    activeDecoId = targetId;
+    const prev = state.decoTransforms[targetId] || { dx: 0, dy: 0, scale: 1 };
+    const step = ev.deltaY < 0 ? 0.1 : -0.1;
+    const nextScale = clamp((prev.scale || 1) + step, 0.25, 3.0);
+    state.decoTransforms[targetId] = { dx: prev.dx || 0, dy: prev.dy || 0, scale: nextScale };
+    updateSelectedDecoBar();
+    renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
+    renderGuides();
+  }, { passive: false });
 
   window.addEventListener("pointermove", (ev) => {
     if (!draggingHandle) {
       if (!el.canvasStack.hidden && previewSourceCanvas && el.lineModal.hidden) {
         const hover = hitTestHandle(ev);
-        el.canvasStack.style.cursor = hover ? (hover.type === "caption" || hover.type === "deco" ? "move" : "grab") : "default";
+        el.canvasStack.style.cursor = !hover
+          ? "default"
+          : hover.type === "decoResize"
+            ? "nwse-resize"
+            : hover.type === "caption" || hover.type === "deco"
+              ? "move"
+              : "grab";
       }
       return;
     }
@@ -1847,6 +1919,23 @@
         x: clamp(p.nx + captionDragOffset.x, 0.06, 0.94),
         y: clamp(p.ny + captionDragOffset.y, 0.06, 0.94),
       };
+      renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
+      renderGuides();
+      return;
+    }
+
+    if (draggingHandle === "decoResize" && draggingDecoId && decoDragStart) {
+      const p = pointerToCanvasViewBox(ev);
+      if (!p) return;
+      const dist = Math.max(8, Math.hypot(p.vx - decoDragStart.cx, p.vy - decoDragStart.cy));
+      const nextScale = clamp(decoDragStart.startScale * (dist / decoDragStart.startDist), 0.25, 3.0);
+      const prev = state.decoTransforms[draggingDecoId] || { dx: 0, dy: 0, scale: 1 };
+      state.decoTransforms[draggingDecoId] = {
+        dx: prev.dx || 0,
+        dy: prev.dy || 0,
+        scale: nextScale,
+      };
+      updateSelectedDecoBar();
       renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
       renderGuides();
       return;
@@ -2408,9 +2497,19 @@
     const tr = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1 };
     const pct = Math.round((tr.scale || 1) * 100);
     $("decoSelectedName").textContent = `目前選取：${item.icon} ${item.name}`;
-    $("ctrlDecoScale").value = clamp(pct, 40, 220);
-    $("valDecoScale").textContent = `${clamp(pct, 40, 220)}%`;
+    $("ctrlDecoScale").value = clamp(pct, 25, 300);
+    $("valDecoScale").textContent = `${clamp(pct, 25, 300)}%`;
     bar.hidden = false;
+  }
+
+  function setActiveDecoScalePct(pct) {
+    if (!activeDecoId) return;
+    const clamped = clamp(Math.round(pct), 25, 300);
+    $("ctrlDecoScale").value = clamped;
+    $("valDecoScale").textContent = `${clamped}%`;
+    const prev = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1 };
+    state.decoTransforms[activeDecoId] = { dx: prev.dx || 0, dy: prev.dy || 0, scale: clamped / 100 };
+    scheduleRender();
   }
 
   function updateDecoSelectionUI() {
@@ -2426,13 +2525,22 @@
 
   const ctrlDecoScaleEl = $("ctrlDecoScale");
   if (ctrlDecoScaleEl) {
-    ctrlDecoScaleEl.addEventListener("input", (e) => {
+    ctrlDecoScaleEl.addEventListener("input", (e) => setActiveDecoScalePct(Number(e.target.value)));
+  }
+  const decoScaleDownEl = $("decoScaleDownBtn");
+  if (decoScaleDownEl) {
+    decoScaleDownEl.addEventListener("click", () => {
       if (!activeDecoId) return;
-      const pct = Number(e.target.value);
-      $("valDecoScale").textContent = `${pct}%`;
-      const prev = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1 };
-      state.decoTransforms[activeDecoId] = { dx: prev.dx || 0, dy: prev.dy || 0, scale: pct / 100 };
-      scheduleRender();
+      const cur = Math.round(((state.decoTransforms[activeDecoId]?.scale) || 1) * 100);
+      setActiveDecoScalePct(cur - 10);
+    });
+  }
+  const decoScaleUpEl = $("decoScaleUpBtn");
+  if (decoScaleUpEl) {
+    decoScaleUpEl.addEventListener("click", () => {
+      if (!activeDecoId) return;
+      const cur = Math.round(((state.decoTransforms[activeDecoId]?.scale) || 1) * 100);
+      setActiveDecoScalePct(cur + 10);
     });
   }
   const decoResetOneEl = $("decoResetOneBtn");
