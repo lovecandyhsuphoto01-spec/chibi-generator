@@ -432,6 +432,26 @@
 
                 <div class="deco-cats" id="decoCategoryBar"></div>
                 <div class="deco-grid" id="decoCatalogGrid"></div>
+
+                <div class="deco-selected-bar" id="decoSelectedBar" hidden>
+                  <div class="deco-selected-head">
+                    <span id="decoSelectedName">目前選取：—</span>
+                    <div class="btn-row" style="margin:0; gap:5px;">
+                      <button class="chip-option" id="decoResetOneBtn" type="button">重設此項</button>
+                      <button class="chip-option" id="decoResetAllPosBtn" type="button">全部歸位</button>
+                    </div>
+                  </div>
+                  <div class="control-row" style="margin:8px 0 0;">
+                    <div class="control-label">
+                      <span>裝飾大小</span>
+                      <output id="valDecoScale">100%</output>
+                    </div>
+                    <input type="range" id="ctrlDecoScale" min="40" max="220" value="100" />
+                  </div>
+                </div>
+                <p class="section-hint" style="margin: 8px 0 0;">
+                  小技巧：已勾選的裝飾都可以直接用滑鼠或手指在預覽圖上拖曳移動，點擊後也可在上方調整大小！
+                </p>
               </div>
 
               <div class="panel-section">

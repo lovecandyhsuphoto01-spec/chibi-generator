@@ -160,6 +160,7 @@
       bgFeather: 12,
       blush: 58,
       decorations: ["sparkles"],
+      decoTransforms: {}, // { [id]: { dx, dy, scale } } relative to default auto-aligned position
       caption: "",
       captionColor: "#ff5e7e",
       captionSize: 100,
@@ -188,12 +189,16 @@
   let cachedBaseFrame = null; // Caches everything except caption text so dragging text is instant 60fps
   let renderRAF = 0;
   let toastTimer = 0;
-  let draggingHandle = null;
+  let draggingHandle = null; // "face" | "leftEye" | "rightEye" | "caption" | "deco"
+  let draggingDecoId = null;
+  let activeDecoId = null;
+  let decoDragStart = null; // { startNx, startNy, startDx, startDy }
   let captionDragOffset = { x: 0, y: 0 };
   let isComparing = false;
   let preparedExport = null; // { blob, filename, width, height, url }
   let activeDecoCategory = "all";
   let decoSearchQuery = "";
+  const decoBaseBoundsCache = new Map();
 
   // DOM Elements
   const $ = (id) => document.getElementById(id);
@@ -1210,7 +1215,7 @@
     const eyeDist = Math.max(minDim * 0.08, Math.hypot(rx - lx, ry - ly));
     const headAngle = Math.atan2(ry - ly, rx - lx);
 
-    // 1) Rosy Chibi Blush
+    // 1) Rosy Chibi Blush (drawn into cached base frame)
     if (params.blush > 0) {
       const alpha = (params.blush / 100) * 0.68;
       const bw = eyeDist * 0.46;
@@ -1249,17 +1254,66 @@
         ctx.restore();
       }
     }
+  }
 
-    // 2) Render all selected items from the 50-item cute decorations library
-    if (window.DECO_MAP && Array.isArray(params.decorations) && params.decorations.length) {
-      const geom = { fx, fy, lx, ly, rx, ry, eyeDist, headAngle, minDim, artX, artY, sw: artW, sh: artH, inkColor: params.inkColor };
-      for (const id of params.decorations) {
-        const item = window.DECO_MAP.get(id);
-        if (item && typeof item.draw === "function") {
-          item.draw(ctx, geom);
+  function buildDecoGeom(artX, artY, artW, artH, params) {
+    const minDim = Math.min(artW, artH);
+    const face = mapAnchorForward(params.anchors.face, artW, artH, params);
+    const leftEye = mapAnchorForward(params.anchors.leftEye, artW, artH, params);
+    const rightEye = mapAnchorForward(params.anchors.rightEye, artW, artH, params);
+    const fx = artX + face.x;
+    const fy = artY + face.y;
+    const lx = artX + leftEye.x;
+    const ly = artY + leftEye.y;
+    const rx = artX + rightEye.x;
+    const ry = artY + rightEye.y;
+    const eyeDist = Math.max(minDim * 0.08, Math.hypot(rx - lx, ry - ly));
+    const headAngle = Math.atan2(ry - ly, rx - lx);
+    return { fx, fy, lx, ly, rx, ry, eyeDist, headAngle, minDim, artX, artY, sw: artW, sh: artH, inkColor: params.inkColor };
+  }
+
+  // Exact pixel-based bounding box measured on a tiny probe canvas (works for all 50 decorations!)
+  function measureDecoBaseBox(id, item, geom, outW, outH, useCache) {
+    const cacheKey = `${id}|${outW}x${outH}|${geom.fx.toFixed(1)},${geom.fy.toFixed(1)},${geom.lx.toFixed(1)},${geom.ly.toFixed(1)},${geom.rx.toFixed(1)},${geom.ry.toFixed(1)}`;
+    if (useCache && decoBaseBoundsCache.has(cacheKey)) {
+      return decoBaseBoundsCache.get(cacheKey);
+    }
+
+    const probeMax = 128;
+    const s = probeMax / Math.max(outW, outH);
+    const pw = Math.max(16, Math.round(outW * s));
+    const ph = Math.max(16, Math.round(outH * s));
+    const pc = makeCanvas(pw, ph);
+    const pctx = pc.getContext("2d", { willReadFrequently: true });
+    pctx.scale(s, s);
+    item.draw(pctx, geom);
+
+    const data = pctx.getImageData(0, 0, pw, ph).data;
+    let minX = pw, minY = ph, maxX = -1, maxY = -1;
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
+        if (data[(y * pw + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
         }
       }
     }
+
+    let box;
+    if (maxX < minX || maxY < minY) {
+      box = { x: geom.fx - 20, y: geom.fy - 20, w: 40, h: 40, cx: geom.fx, cy: geom.fy };
+    } else {
+      const bx = minX / s;
+      const by = minY / s;
+      const bw = (maxX - minX + 1) / s;
+      const bh = (maxY - minY + 1) / s;
+      box = { x: bx, y: by, w: bw, h: bh, cx: bx + bw / 2, cy: by + bh / 2 };
+    }
+
+    if (useCache) decoBaseBoundsCache.set(cacheKey, box);
+    return box;
   }
 
   /* ----------------------- White Die-Cut Sticker Border ---------------------- */
@@ -1298,7 +1352,7 @@
       params.shape, params.border, params.shadow, params.bgColor,
       params.bgRemove, params.bgTolerance, params.bgFeather,
       params.blush,
-      Array.isArray(params.decorations) ? [...params.decorations].sort().join(",") : "",
+      Boolean(window.hasHeadwearDecoration && window.hasHeadwearDecoration(params.decorations)),
       params.caption.trim().length > 0,
       params.anchors.face.x.toFixed(4), params.anchors.face.y.toFixed(4),
       params.anchors.leftEye.x.toFixed(4), params.anchors.leftEye.y.toFixed(4),
@@ -1460,6 +1514,37 @@
     ctx.clearRect(0, 0, outW, outH);
     ctx.drawImage(baseCanvas, 0, 0);
 
+    // 5.5) Dynamic draggable cute decorations layer (60fps instant updates via cached base frame!)
+    const decoBoxes = [];
+    if (window.DECO_MAP && Array.isArray(params.decorations) && params.decorations.length) {
+      const geom = buildDecoGeom(artX, artY, sw, sh, params);
+      const transforms = params.decoTransforms || {};
+      for (const id of params.decorations) {
+        const item = window.DECO_MAP.get(id);
+        if (!item || typeof item.draw !== "function") continue;
+        const baseBox = measureDecoBaseBox(id, item, geom, outW, outH, !isExport);
+        const tr = transforms[id] || { dx: 0, dy: 0, scale: 1 };
+        const offX = (tr.dx || 0) * sw;
+        const offY = (tr.dy || 0) * sh;
+        const sc = tr.scale || 1;
+        const cx = baseBox.cx;
+        const cy = baseBox.cy;
+
+        ctx.save();
+        ctx.translate(cx + offX, cy + offY);
+        ctx.scale(sc, sc);
+        ctx.translate(-cx, -cy);
+        item.draw(ctx, geom);
+        ctx.restore();
+
+        const rw = baseBox.w * sc;
+        const rh = baseBox.h * sc;
+        const rcx = cx + offX;
+        const rcy = cy + offY;
+        decoBoxes.push({ id, x: rcx - rw / 2, y: rcy - rh / 2, w: rw, h: rh, cx: rcx, cy: rcy });
+      }
+    }
+
     // 6) Optional cute sticker caption (auto bottom or user-dragged position)
     const text = params.caption.trim();
     let captionBox = null;
@@ -1506,7 +1591,7 @@
     }
 
     if (!isExport) {
-      lastRenderGeometry = { artX, artY, artW: sw, artH: sh, outW, outH, captionBox };
+      lastRenderGeometry = { artX, artY, artW: sw, artH: sh, outW, outH, captionBox, decoBoxes };
     }
   }
 
@@ -1535,7 +1620,9 @@
   function renderGuides() {
     const svg = el.guideOverlay;
     const hasCaption = Boolean(lastRenderGeometry && lastRenderGeometry.captionBox);
-    if (!previewSourceCanvas || !lastRenderGeometry || isComparing || (!state.showGuides && !hasCaption)) {
+    const decoBoxes = (lastRenderGeometry && lastRenderGeometry.decoBoxes) || [];
+    const hasDecos = decoBoxes.length > 0;
+    if (!previewSourceCanvas || !lastRenderGeometry || isComparing || (!state.showGuides && !hasCaption && !activeDecoId)) {
       svg.classList.remove("visible");
       svg.innerHTML = "";
       return;
@@ -1547,6 +1634,20 @@
 
     const minDim = Math.min(artW, artH);
     let markup = "";
+
+    // Fast in-place update during active deco drag (never wipe SVG DOM mid-drag!)
+    if (draggingHandle === "deco" && draggingDecoId) {
+      const box = decoBoxes.find((b) => b.id === draggingDecoId);
+      const rectEl = svg.querySelector(`[data-deco-guide="${draggingDecoId}"]`);
+      if (box && rectEl) {
+        const pad = Math.max(4, minDim * 0.012);
+        rectEl.setAttribute("x", box.x - pad);
+        rectEl.setAttribute("y", box.y - pad);
+        rectEl.setAttribute("width", box.w + pad * 2);
+        rectEl.setAttribute("height", box.h + pad * 2);
+        return;
+      }
+    }
 
     if (state.showGuides) {
       const fx = artX + state.anchors.face.x * artW;
@@ -1577,6 +1678,16 @@
           <text class="guide-label" x="${rx}" y="${ry - rEye - 4}">右眼</text>
         </g>
       `;
+    }
+
+    // Highlight active decoration (and subtle guides on others when showGuides is on)
+    if (hasDecos) {
+      for (const box of decoBoxes) {
+        const isActive = box.id === activeDecoId;
+        if (!isActive && !state.showGuides) continue;
+        const pad = Math.max(4, minDim * 0.012);
+        markup += `<rect class="guide-deco-box${isActive ? "" : " inactive"}" data-deco-guide="${box.id}" x="${box.x - pad}" y="${box.y - pad}" width="${box.w + pad * 2}" height="${box.h + pad * 2}" rx="8" />`;
+      }
     }
 
     if (captionBox) {
@@ -1624,10 +1735,10 @@
     if (!lastRenderGeometry || isComparing) return null;
     const p = pointerToCanvasViewBox(ev);
     if (!p) return null;
-    const { artX, artY, artW, artH, captionBox } = lastRenderGeometry;
+    const { artX, artY, artW, artH, captionBox, decoBoxes } = lastRenderGeometry;
     const minDim = Math.min(artW, artH);
 
-    // 1) Caption rotated bounding box (generous padding for effortless mouse & touch drag)
+    // 1) Caption rotated bounding box (topmost layer)
     if (captionBox) {
       const dx = p.vx - captionBox.x;
       const dy = p.vy - captionBox.y;
@@ -1636,24 +1747,40 @@
       const ly = dx * Math.sin(ang) + dy * Math.cos(ang);
       const padHit = Math.max(18, minDim * 0.045);
       if (Math.abs(lx) <= captionBox.w / 2 + padHit && Math.abs(ly) <= captionBox.h / 2 + padHit) {
-        return "caption";
+        return { type: "caption" };
       }
     }
 
-    // 2) Face & eye guide handles
+    // 2) Selected cute decorations (topmost drawn first)
+    if (decoBoxes && decoBoxes.length) {
+      const padDeco = Math.max(12, minDim * 0.03);
+      for (let i = decoBoxes.length - 1; i >= 0; i--) {
+        const b = decoBoxes[i];
+        if (
+          p.vx >= b.x - padDeco &&
+          p.vx <= b.x + b.w + padDeco &&
+          p.vy >= b.y - padDeco &&
+          p.vy <= b.y + b.h + padDeco
+        ) {
+          return { type: "deco", id: b.id };
+        }
+      }
+    }
+
+    // 3) Face & eye guide handles
     if (state.showGuides) {
       const hitR = Math.max(22, minDim * 0.055);
       const leftEyeX = artX + state.anchors.leftEye.x * artW;
       const leftEyeY = artY + state.anchors.leftEye.y * artH;
-      if (Math.hypot(p.vx - leftEyeX, p.vy - leftEyeY) <= hitR) return "leftEye";
+      if (Math.hypot(p.vx - leftEyeX, p.vy - leftEyeY) <= hitR) return { type: "leftEye" };
 
       const rightEyeX = artX + state.anchors.rightEye.x * artW;
       const rightEyeY = artY + state.anchors.rightEye.y * artH;
-      if (Math.hypot(p.vx - rightEyeX, p.vy - rightEyeY) <= hitR) return "rightEye";
+      if (Math.hypot(p.vx - rightEyeX, p.vy - rightEyeY) <= hitR) return { type: "rightEye" };
 
       const faceX = artX + state.anchors.face.x * artW;
       const faceY = artY + state.anchors.face.y * artH;
-      if (Math.hypot(p.vx - faceX, p.vy - faceY) <= hitR + 6) return "face";
+      if (Math.hypot(p.vx - faceX, p.vy - faceY) <= hitR + 6) return { type: "face" };
     }
 
     return null;
@@ -1671,24 +1798,44 @@
 
   el.canvasStack.addEventListener("pointerdown", (ev) => {
     const hit = hitTestHandle(ev);
-    if (!hit) return;
+    if (!hit) {
+      if (activeDecoId) {
+        activeDecoId = null;
+        updateSelectedDecoBar();
+        renderGuides();
+      }
+      return;
+    }
     ev.preventDefault();
-    draggingHandle = hit;
-    if (hit === "caption" && lastRenderGeometry.captionBox) {
-      const p = pointerToCanvasViewBox(ev);
+    draggingHandle = hit.type;
+    const p = pointerToCanvasViewBox(ev);
+
+    if (hit.type === "caption" && lastRenderGeometry.captionBox) {
       captionDragOffset = {
         x: lastRenderGeometry.captionBox.x / lastRenderGeometry.outW - p.nx,
         y: lastRenderGeometry.captionBox.y / lastRenderGeometry.outH - p.ny,
       };
+    } else if (hit.type === "deco") {
+      draggingDecoId = hit.id;
+      activeDecoId = hit.id;
+      const tr = state.decoTransforms[hit.id] || { dx: 0, dy: 0, scale: 1 };
+      decoDragStart = {
+        startVx: p.vx,
+        startVy: p.vy,
+        startDx: tr.dx || 0,
+        startDy: tr.dy || 0,
+      };
+      updateSelectedDecoBar();
+      renderGuides();
     }
     el.canvasStack.style.cursor = "grabbing";
   });
 
   window.addEventListener("pointermove", (ev) => {
     if (!draggingHandle) {
-      if (!el.canvasStack.hidden && previewSourceCanvas) {
+      if (!el.canvasStack.hidden && previewSourceCanvas && el.lineModal.hidden) {
         const hover = hitTestHandle(ev);
-        el.canvasStack.style.cursor = hover === "caption" ? "move" : hover ? "grab" : "default";
+        el.canvasStack.style.cursor = hover ? (hover.type === "caption" || hover.type === "deco" ? "move" : "grab") : "default";
       }
       return;
     }
@@ -1700,7 +1847,21 @@
         x: clamp(p.nx + captionDragOffset.x, 0.06, 0.94),
         y: clamp(p.ny + captionDragOffset.y, 0.06, 0.94),
       };
-      // Instant 60fps redraw using cached base frame!
+      renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
+      renderGuides();
+      return;
+    }
+
+    if (draggingHandle === "deco" && draggingDecoId && decoDragStart) {
+      const p = pointerToCanvasViewBox(ev);
+      if (!p) return;
+      const { artW, artH } = lastRenderGeometry;
+      const prev = state.decoTransforms[draggingDecoId] || { dx: 0, dy: 0, scale: 1 };
+      state.decoTransforms[draggingDecoId] = {
+        dx: clamp(decoDragStart.startDx + (p.vx - decoDragStart.startVx) / artW, -0.85, 0.85),
+        dy: clamp(decoDragStart.startDy + (p.vy - decoDragStart.startVy) / artH, -0.85, 0.85),
+        scale: prev.scale || 1,
+      };
       renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
       renderGuides();
       return;
@@ -1726,6 +1887,8 @@
   const endDrag = () => {
     if (!draggingHandle) return;
     draggingHandle = null;
+    draggingDecoId = null;
+    decoDragStart = null;
     el.canvasStack.style.cursor = "default";
     renderGuides();
   };
@@ -1736,6 +1899,7 @@
   function loadSourceImage(img, label) {
     originalImage = img;
     cachedBaseFrame = null;
+    decoBaseBoundsCache.clear();
     const pDim = fitWithin(img.width, img.height, PREVIEW_MAX_DIM);
     previewSourceCanvas = makeCanvas(pDim.width, pDim.height);
     previewSourceCanvas.getContext("2d").drawImage(img, 0, 0, pDim.width, pDim.height);
@@ -2215,13 +2379,38 @@
         const id = b.dataset.deco;
         const arr = state.decorations || [];
         const idx = arr.indexOf(id);
-        if (idx >= 0) arr.splice(idx, 1);
-        else arr.push(id);
+        if (idx >= 0) {
+          arr.splice(idx, 1);
+          if (activeDecoId === id) activeDecoId = null;
+        } else {
+          arr.push(id);
+          activeDecoId = id;
+        }
         state.decorations = arr;
         updateDecoSelectionUI();
         scheduleRender();
       });
     });
+  }
+
+  function updateSelectedDecoBar() {
+    const bar = $("decoSelectedBar");
+    if (!bar) return;
+    if (!activeDecoId || !(state.decorations || []).includes(activeDecoId) || !window.DECO_MAP) {
+      bar.hidden = true;
+      return;
+    }
+    const item = window.DECO_MAP.get(activeDecoId);
+    if (!item) {
+      bar.hidden = true;
+      return;
+    }
+    const tr = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1 };
+    const pct = Math.round((tr.scale || 1) * 100);
+    $("decoSelectedName").textContent = `目前選取：${item.icon} ${item.name}`;
+    $("ctrlDecoScale").value = clamp(pct, 40, 220);
+    $("valDecoScale").textContent = `${clamp(pct, 40, 220)}%`;
+    bar.hidden = false;
   }
 
   function updateDecoSelectionUI() {
@@ -2230,6 +2419,39 @@
     const selected = new Set(state.decorations || []);
     document.querySelectorAll("#decoCatalogGrid .deco-item-btn").forEach((b) => {
       b.classList.toggle("active", selected.has(b.dataset.deco));
+    });
+    if (activeDecoId && !selected.has(activeDecoId)) activeDecoId = null;
+    updateSelectedDecoBar();
+  }
+
+  const ctrlDecoScaleEl = $("ctrlDecoScale");
+  if (ctrlDecoScaleEl) {
+    ctrlDecoScaleEl.addEventListener("input", (e) => {
+      if (!activeDecoId) return;
+      const pct = Number(e.target.value);
+      $("valDecoScale").textContent = `${pct}%`;
+      const prev = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1 };
+      state.decoTransforms[activeDecoId] = { dx: prev.dx || 0, dy: prev.dy || 0, scale: pct / 100 };
+      scheduleRender();
+    });
+  }
+  const decoResetOneEl = $("decoResetOneBtn");
+  if (decoResetOneEl) {
+    decoResetOneEl.addEventListener("click", () => {
+      if (!activeDecoId) return;
+      delete state.decoTransforms[activeDecoId];
+      updateSelectedDecoBar();
+      scheduleRender();
+      showToast("已將此裝飾重設回預設位置與大小");
+    });
+  }
+  const decoResetAllPosEl = $("decoResetAllPosBtn");
+  if (decoResetAllPosEl) {
+    decoResetAllPosEl.addEventListener("click", () => {
+      state.decoTransforms = {};
+      updateSelectedDecoBar();
+      scheduleRender();
+      showToast("已將所有裝飾重設回預設位置與大小");
     });
   }
 
@@ -2244,6 +2466,8 @@
   if (decoClearEl) {
     decoClearEl.addEventListener("click", () => {
       state.decorations = [];
+      state.decoTransforms = {};
+      activeDecoId = null;
       updateDecoSelectionUI();
       scheduleRender();
       showToast("已清除所有裝飾");
@@ -2262,6 +2486,8 @@
       const secondOther = pick(otherItems);
       if (secondOther !== firstOther) chosen.push(secondOther);
       state.decorations = chosen;
+      state.decoTransforms = {};
+      activeDecoId = chosen[0] || null;
       updateDecoSelectionUI();
       scheduleRender();
       showToast("已幫你隨機搭配可愛裝飾 ✨");
@@ -2297,6 +2523,7 @@
   el.resetBtn.addEventListener("click", () => {
     const fresh = createDefaultState();
     if (previewSourceCanvas) fresh.anchors = detectFaceAnchors(previewSourceCanvas);
+    activeDecoId = null;
     Object.assign(state, fresh);
     syncControlsFromState();
     scheduleRender();

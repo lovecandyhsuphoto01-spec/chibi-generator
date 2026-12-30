@@ -557,6 +557,18 @@ select {
   stroke-width: 2;
 }
 
+.guide-deco-box {
+  fill: none;
+  stroke: rgba(18, 184, 134, 0.78);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.guide-deco-box.inactive {
+  stroke: rgba(18, 184, 134, 0.35);
+  stroke-dasharray: 3 4;
+}
+
 .guide-label {
   font-size: 11px;
   font-weight: 800;
@@ -1177,6 +1189,34 @@ input[type="color"] {
   padding: 18px 8px;
   font-size: 12.5px;
   color: var(--ink-muted);
+}
+
+.deco-selected-bar {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #e9fbf3;
+  border: 1.5px solid #8ee5be;
+}
+
+.deco-selected-bar[hidden] {
+  display: none;
+}
+
+.deco-selected-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0b7a59;
+}
+
+.deco-selected-head .chip-option {
+  padding: 4px 8px;
+  font-size: 11px;
 }
 
 .chip-option {
