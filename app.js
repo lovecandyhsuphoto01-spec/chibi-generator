@@ -163,6 +163,9 @@
       bgTolerance: 36,
       bgFeather: 12,
       blush: 58,
+      blushRotate: 0,
+      blushOffsetX: 0,
+      blushOffsetY: 0,
       decorations: ["sparkles"],
       decoTransforms: {}, // { [id]: { dx, dy, scale } } relative to default auto-aligned position
       caption: "",
@@ -1239,15 +1242,21 @@
       const offY = eyeDist * 0.34;
       const cos = Math.cos(headAngle);
       const sin = Math.sin(headAngle);
+      const shiftX = ((params.blushOffsetX || 0) / 100) * eyeDist;
+      const shiftY = ((params.blushOffsetY || 0) / 100) * eyeDist;
+      const blushRot = ((params.blushRotate || 0) * Math.PI) / 180;
       const cheeks = [
-        [lx - cos * eyeDist * 0.14 - sin * offY, ly - sin * eyeDist * 0.14 + cos * offY],
-        [rx + cos * eyeDist * 0.14 - sin * offY, ry + sin * eyeDist * 0.14 + cos * offY],
+        [lx - cos * eyeDist * 0.14 - sin * offY, ly - sin * eyeDist * 0.14 + cos * offY, -1],
+        [rx + cos * eyeDist * 0.14 - sin * offY, ry + sin * eyeDist * 0.14 + cos * offY, 1],
       ];
 
-      for (const [cx, cy] of cheeks) {
+      for (const [bx, by, side] of cheeks) {
+        // X shift is mirrored so both cheeks move apart/together; Y and rotation apply together
+        const cx = bx + (cos * side * shiftX - sin * shiftY);
+        const cy = by + (sin * side * shiftX + cos * shiftY);
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(headAngle);
+        ctx.rotate(headAngle + side * blushRot);
         const grad = ctx.createRadialGradient(0, 0, bw * 0.08, 0, 0, bw);
         grad.addColorStop(0, `rgba(255, 112, 146, ${alpha})`);
         grad.addColorStop(1, "rgba(255, 112, 146, 0)");
@@ -1368,7 +1377,7 @@
       params.photoScale || 100, params.photoRotate || 0, params.photoOffsetX || 0, params.photoOffsetY || 0,
       params.shape, params.border, params.shadow, params.bgColor,
       params.bgRemove, params.bgTolerance, params.bgFeather,
-      params.blush,
+      params.blush, params.blushRotate || 0, params.blushOffsetX || 0, params.blushOffsetY || 0,
       Boolean(window.hasHeadwearDecoration && window.hasHeadwearDecoration(params.decorations)),
       params.caption.trim().length > 0,
       params.anchors.face.x.toFixed(4), params.anchors.face.y.toFixed(4),
@@ -2365,6 +2374,9 @@
     ["ctrlBgTolerance", "valBgTolerance", "bgTolerance"],
     ["ctrlBgFeather", "valBgFeather", "bgFeather"],
     ["ctrlBlush", "valBlush", "blush"],
+    ["ctrlBlushRotate", "valBlushRotate", "blushRotate"],
+    ["ctrlBlushOffsetX", "valBlushOffsetX", "blushOffsetX"],
+    ["ctrlBlushOffsetY", "valBlushOffsetY", "blushOffsetY"],
   ];
 
   function syncControlsFromState() {
