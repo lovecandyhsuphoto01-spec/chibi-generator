@@ -160,6 +160,7 @@
       shape: "rounded",
       border: 14,
       shadow: 35,
+      bgColor: "transparent",
       bgRemove: false,
       bgTolerance: 36,
       bgFeather: 12,
@@ -1547,6 +1548,12 @@
     const ctx = targetCanvas.getContext("2d");
     ctx.clearRect(0, 0, outW, outH);
 
+    // Optional solid background (prevents transparent PNG from turning white in LINE chat bubbles)
+    if (params.bgColor && params.bgColor !== "transparent") {
+      ctx.fillStyle = params.bgColor;
+      ctx.fillRect(0, 0, outW, outH);
+    }
+
     const artX = pad;
     const artY = pad + topExtra;
     const hasVectorShape = params.shape !== "none";
@@ -1888,10 +1895,9 @@
     clearPreparedExport();
   }
 
-  function openLineModal() {
-    if (!originalImage) return;
+  function refreshLineModalPreview() {
+    if (el.lineModal.hidden || !originalImage) return;
     clearPreparedExport();
-    el.lineModal.hidden = false;
     el.linePreviewImg.hidden = true;
     el.linePreviewLoading.textContent = "正在產生高畫質 PNG…";
     el.linePreviewLoading.hidden = false;
@@ -1910,7 +1916,8 @@
         el.linePreviewImg.hidden = false;
         el.linePreviewLoading.hidden = true;
         const kb = Math.max(1, Math.round(blob.size / 1024));
-        el.lineModalMeta.textContent = `${width} × ${height} px · 透明 PNG · 約 ${kb} KB`;
+        const bgLabel = state.bgColor === "transparent" ? "透明 PNG" : `底色 ${state.bgColor.toUpperCase()} PNG`;
+        el.lineModalMeta.textContent = `${width} × ${height} px · ${bgLabel} · 約 ${kb} KB`;
 
         el.lineWebShareBtn.disabled = false;
         el.lineCopyBtn.disabled = false;
@@ -1921,6 +1928,12 @@
         el.linePreviewLoading.textContent = "圖片產生失敗，請關閉後再試一次";
       }
     );
+  }
+
+  function openLineModal() {
+    if (!originalImage) return;
+    el.lineModal.hidden = false;
+    refreshLineModalPreview();
   }
 
   async function shareViaWebShare() {
@@ -2025,6 +2038,14 @@
     document.querySelectorAll("#captionColorPills .color-dot").forEach((b) => {
       b.classList.toggle("active", b.dataset.color.toLowerCase() === state.captionColor.toLowerCase());
     });
+    const normBg = (state.bgColor || "transparent").toLowerCase();
+    document.querySelectorAll("#bgColorPills .bg-swatch, #lineBgColorPills .bg-swatch").forEach((b) => {
+      b.classList.toggle("active", b.dataset.bg.toLowerCase() === normBg);
+    });
+    if (normBg !== "transparent") {
+      $("ctrlBgColor").value = state.bgColor;
+      $("lineBgColorInput").value = state.bgColor;
+    }
   }
 
   for (const [inputId, outId, key] of sliderBindings) {
@@ -2084,6 +2105,30 @@
     syncControlsFromState();
     scheduleRender();
   });
+
+  // Export background color (shared between tab & LINE share modal)
+  let lineBgDebounce = 0;
+  function applyBgColor(color, fromModal = false, debounce = false) {
+    state.bgColor = color;
+    syncControlsFromState();
+    scheduleRender();
+    if (fromModal || !el.lineModal.hidden) {
+      clearTimeout(lineBgDebounce);
+      if (debounce) {
+        lineBgDebounce = setTimeout(refreshLineModalPreview, 140);
+      } else {
+        refreshLineModalPreview();
+      }
+    }
+  }
+  document.querySelectorAll("#bgColorPills .bg-swatch").forEach((btn) => {
+    btn.addEventListener("click", () => applyBgColor(btn.dataset.bg, false, false));
+  });
+  $("ctrlBgColor").addEventListener("input", (e) => applyBgColor(e.target.value, false, true));
+  document.querySelectorAll("#lineBgColorPills .bg-swatch").forEach((btn) => {
+    btn.addEventListener("click", () => applyBgColor(btn.dataset.bg, true, false));
+  });
+  $("lineBgColorInput").addEventListener("input", (e) => applyBgColor(e.target.value, true, true));
 
   // Presets
   document.querySelectorAll("#presetGrid .preset-card").forEach((btn) => {

@@ -348,6 +348,26 @@
                   </div>
                   <input type="range" id="ctrlShadow" min="0" max="100" value="35" />
                 </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>輸出背景底色（防 LINE 變白底）</span>
+                  </div>
+                  <div class="bg-swatch-row" id="bgColorPills">
+                    <button class="bg-swatch bg-swatch-transparent active" data-bg="transparent" title="透明背景（傳檔案／做貼圖用）" type="button"></button>
+                    <button class="bg-swatch" data-bg="#8fb3d9" style="background:#8fb3d9" title="LINE 經典藍底" type="button"></button>
+                    <button class="bg-swatch" data-bg="#fff2d6" style="background:#fff2d6" title="暖奶油黃" type="button"></button>
+                    <button class="bg-swatch" data-bg="#ffe1ea" style="background:#ffe1ea" title="草莓粉" type="button"></button>
+                    <button class="bg-swatch" data-bg="#def1ff" style="background:#def1ff" title="寶寶藍" type="button"></button>
+                    <button class="bg-swatch" data-bg="#ddf9ee" style="background:#ddf9ee" title="薄荷綠" type="button"></button>
+                    <button class="bg-swatch" data-bg="#eee4ff" style="background:#eee4ff" title="薰衣草紫" type="button"></button>
+                    <button class="bg-swatch" data-bg="#23252b" style="background:#23252b" title="深色底" type="button"></button>
+                    <input type="color" id="ctrlBgColor" value="#8fb3d9" title="自訂背景顏色" />
+                  </div>
+                  <p class="section-hint" style="margin: 8px 0 0;">
+                    LINE 聊天室傳「一般圖片」會自動把透明壓成白色。改選上方底色（如 LINE 藍或奶油黃），白邊與裝飾才不會變白底！
+                  </p>
+                </div>
               </div>
 
               <div class="panel-section">
@@ -471,6 +491,20 @@
         </div>
         <p class="modal-meta" id="lineModalMeta"></p>
 
+        <div class="modal-bg-picker">
+          <span class="modal-bg-label">聊天底色（避免 LINE 變白底）：</span>
+          <div class="bg-swatch-row" id="lineBgColorPills">
+            <button class="bg-swatch bg-swatch-transparent active" data-bg="transparent" title="透明（傳檔案／做官方貼圖用）" type="button"></button>
+            <button class="bg-swatch" data-bg="#8fb3d9" style="background:#8fb3d9" title="LINE 經典藍底" type="button"></button>
+            <button class="bg-swatch" data-bg="#fff2d6" style="background:#fff2d6" title="暖奶油黃" type="button"></button>
+            <button class="bg-swatch" data-bg="#ffe1ea" style="background:#ffe1ea" title="草莓粉" type="button"></button>
+            <button class="bg-swatch" data-bg="#def1ff" style="background:#def1ff" title="寶寶藍" type="button"></button>
+            <button class="bg-swatch" data-bg="#ddf9ee" style="background:#ddf9ee" title="薄荷綠" type="button"></button>
+            <button class="bg-swatch" data-bg="#23252b" style="background:#23252b" title="深色底" type="button"></button>
+            <input type="color" id="lineBgColorInput" value="#8fb3d9" title="自訂背景顏色" />
+          </div>
+        </div>
+
         <div class="share-actions">
           <button class="share-option share-primary" id="lineWebShareBtn" type="button" disabled>
             <span class="share-icon">📱</span>
@@ -498,7 +532,9 @@
         </div>
 
         <p class="modal-note">
-          💡 <strong>小提醒：</strong>LINE 官方網頁分享連結僅支援文字、不支援直接帶入本機圖片；若直接雙擊本機 <code>index.html</code>（<code>file://</code>）開啟，部分瀏覽器可能會限制「系統分享／複製圖片」，此時使用「下載 PNG」後拖進 LINE 最穩！全程維持零 AI 額度、不離機。
+          💡 <strong>為什麼透明背景在 LINE 會變白色？</strong>LINE 聊天室傳送「一般圖片」時會自動轉成不透明 JPG，強制將透明區域填白（點開看圖則常顯黑）。<br />
+          • 想在聊天室好看 → 上方直接挑「<strong>LINE 藍底／可愛底色</strong>」<br />
+          • 想保留<strong>真正透明</strong> → 選「透明」並改用 LINE 的「<strong>傳送檔案</strong>」，或用 <code>370 px</code> 上傳到 LINE 拍貼／貼圖小舖。
         </p>
       </div>
     </div>
