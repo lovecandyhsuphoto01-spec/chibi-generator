@@ -1218,6 +1218,142 @@
     return false;
   }
 
+  /* ----------------------- Patterned Backgrounds (50) ------------------------ */
+  const BG_MOTIFS = [
+    ["dots", "圓點"], ["stripes", "斜紋"], ["checker", "棋盤"], ["grid", "方格"], ["hearts", "愛心"],
+    ["stars", "星星"], ["waves", "波浪"], ["zigzag", "鋸齒"], ["plaid", "蘇格蘭格"], ["diamonds", "菱形"],
+  ];
+  const BG_PALETTES = [
+    ["粉紅", "#ffe1ea", "#ff9fb8"], ["天藍", "#def1ff", "#7fb9ea"], ["薄荷", "#ddf9ee", "#6fcfa6"],
+    ["奶油", "#fff2d6", "#f0b95a"], ["薰衣草", "#eee4ff", "#a98be0"],
+  ];
+  const BG_PATTERNS = [];
+  BG_PALETTES.forEach(([pName, bg, fg], pi) => {
+    BG_MOTIFS.forEach(([motif, mName], mi) => {
+      BG_PATTERNS.push({ id: `p${pi}${mi}`, name: `${pName}${mName}`, motif, bg, fg });
+    });
+  });
+  const BG_PATTERN_MAP = Object.fromEntries(BG_PATTERNS.map((p) => [p.id, p]));
+
+  function drawBgPattern(ctx, w, h, pat, u) {
+    u = Math.max(4, u);
+    ctx.save();
+    ctx.fillStyle = pat.bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = pat.fg;
+    ctx.strokeStyle = pat.fg;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const heart = (x, y, s) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y + s * 0.9);
+      ctx.bezierCurveTo(x - s * 1.5, y - s * 0.1, x - s * 0.6, y - s * 1.1, x, y - s * 0.4);
+      ctx.bezierCurveTo(x + s * 0.6, y - s * 1.1, x + s * 1.5, y - s * 0.1, x, y + s * 0.9);
+      ctx.fill();
+    };
+    const star = (x, y, r) => {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        const rad = i % 2 ? r * 0.45 : r;
+        ctx.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+    switch (pat.motif) {
+      case "dots":
+        for (let r = 0, y = u / 2; y < h + u; y += u, r++) {
+          for (let x = (r % 2) * (u / 2); x < w + u; x += u) {
+            ctx.beginPath();
+            ctx.arc(x, y, u * 0.18, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        break;
+      case "stripes":
+        ctx.lineWidth = u * 0.32;
+        for (let k = -h; k < w + h; k += u * 0.9) {
+          ctx.beginPath();
+          ctx.moveTo(k, 0);
+          ctx.lineTo(k + h, h);
+          ctx.stroke();
+        }
+        break;
+      case "checker":
+        for (let r = 0; r * u < h; r++) {
+          for (let c = 0; c * u < w; c++) {
+            if ((r + c) % 2 === 0) ctx.fillRect(c * u, r * u, u, u);
+          }
+        }
+        break;
+      case "grid":
+        ctx.lineWidth = Math.max(1, u * 0.07);
+        for (let x = 0; x < w + u; x += u) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        for (let y = 0; y < h + u; y += u) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+        break;
+      case "hearts":
+        for (let r = 0, y = u; y < h + u; y += u * 1.4, r++) {
+          for (let x = (r % 2) * u * 0.7 + u * 0.7; x < w + u; x += u * 1.4) heart(x, y, u * 0.28);
+        }
+        break;
+      case "stars":
+        for (let r = 0, y = u; y < h + u; y += u * 1.4, r++) {
+          for (let x = (r % 2) * u * 0.7 + u * 0.7; x < w + u; x += u * 1.4) star(x, y, u * 0.34);
+        }
+        break;
+      case "waves":
+        ctx.lineWidth = Math.max(1, u * 0.14);
+        for (let y = u * 0.5; y < h + u; y += u * 0.9) {
+          ctx.beginPath();
+          for (let x = 0; x <= w + 2; x += 2) {
+            const yy = y + Math.sin((x / u) * Math.PI) * u * 0.18;
+            if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+          }
+          ctx.stroke();
+        }
+        break;
+      case "zigzag":
+        ctx.lineWidth = Math.max(1, u * 0.14);
+        for (let y = u * 0.5; y < h + u; y += u * 0.9) {
+          ctx.beginPath();
+          for (let x = 0, i = 0; x <= w + u; x += u * 0.5, i++) {
+            const yy = y + (i % 2 ? u * 0.18 : -u * 0.18);
+            if (i === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+          }
+          ctx.stroke();
+        }
+        break;
+      case "plaid":
+        ctx.globalAlpha = 0.4;
+        for (let x = 0; x < w; x += u * 2) ctx.fillRect(x, 0, u * 0.7, h);
+        for (let y = 0; y < h; y += u * 2) ctx.fillRect(0, y, w, u * 0.7);
+        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = Math.max(1, u * 0.06);
+        for (let x = u * 1.35; x < w; x += u * 2) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for (let y = u * 1.35; y < h; y += u * 2) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+        break;
+      case "diamonds":
+        for (let r = 0, y = 0; y < h + u; y += u * 0.6, r++) {
+          for (let x = (r % 2) * u * 0.5; x < w + u; x += u) {
+            ctx.beginPath();
+            ctx.moveTo(x, y - u * 0.26);
+            ctx.lineTo(x + u * 0.2, y);
+            ctx.lineTo(x, y + u * 0.26);
+            ctx.lineTo(x - u * 0.2, y);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        break;
+    }
+    ctx.restore();
+  }
+
   /* ---------------------------- Cute Overlays -------------------------------- */
   function drawCuteOverlays(ctx, artX, artY, artW, artH, params) {
     const minDim = Math.min(artW, artH);
@@ -1462,7 +1598,10 @@
       bctx.clearRect(0, 0, outW, outH);
 
       // Optional solid background (prevents transparent PNG from turning white in LINE chat bubbles)
-      if (params.bgColor && params.bgColor !== "transparent") {
+      if (params.bgColor && params.bgColor.startsWith("pattern:")) {
+        const pat = BG_PATTERN_MAP[params.bgColor.slice(8)];
+        if (pat) drawBgPattern(bctx, outW, outH, pat, Math.max(outW, outH) * 0.05);
+      } else if (params.bgColor && params.bgColor !== "transparent") {
         bctx.fillStyle = params.bgColor;
         bctx.fillRect(0, 0, outW, outH);
       }
@@ -2290,7 +2429,11 @@
         el.linePreviewImg.hidden = false;
         el.linePreviewLoading.hidden = true;
         const kb = Math.max(1, Math.round(blob.size / 1024));
-        const bgLabel = state.bgColor === "transparent" ? "透明 PNG" : `底色 ${state.bgColor.toUpperCase()} PNG`;
+        const bgLabel = state.bgColor === "transparent"
+          ? "透明 PNG"
+          : state.bgColor.startsWith("pattern:")
+            ? `圖樣底 ${(BG_PATTERN_MAP[state.bgColor.slice(8)] || {}).name || ""} PNG`
+            : `底色 ${state.bgColor.toUpperCase()} PNG`;
         el.lineModalMeta.textContent = `${width} × ${height} px · ${bgLabel} · 約 ${kb} KB`;
 
         el.lineWebShareBtn.disabled = false;
@@ -2414,10 +2557,10 @@
       b.classList.toggle("active", b.dataset.color.toLowerCase() === state.captionColor.toLowerCase());
     });
     const normBg = (state.bgColor || "transparent").toLowerCase();
-    document.querySelectorAll("#bgColorPills .bg-swatch, #lineBgColorPills .bg-swatch").forEach((b) => {
+    document.querySelectorAll("#bgColorPills .bg-swatch, #lineBgColorPills .bg-swatch, #bgPatternGrid .bg-swatch, #lineBgPatternGrid .bg-swatch").forEach((b) => {
       b.classList.toggle("active", b.dataset.bg.toLowerCase() === normBg);
     });
-    if (normBg !== "transparent") {
+    if (normBg.startsWith("#")) {
       $("ctrlBgColor").value = state.bgColor;
       $("lineBgColorInput").value = state.bgColor;
     }
@@ -2607,6 +2750,24 @@
     btn.addEventListener("click", () => applyBgColor(btn.dataset.bg, true, false));
   });
   $("lineBgColorInput").addEventListener("input", (e) => applyBgColor(e.target.value, true, true));
+
+  // 50 patterned backgrounds (10 motifs x 5 palettes), encoded as bgColor = "pattern:<id>"
+  document.querySelectorAll("#bgPatternGrid, #lineBgPatternGrid").forEach((grid) => {
+    const fromModal = grid.id === "lineBgPatternGrid";
+    for (const pat of BG_PATTERNS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bg-swatch";
+      btn.dataset.bg = `pattern:${pat.id}`;
+      btn.title = pat.name;
+      const tile = makeCanvas(48, 48);
+      drawBgPattern(tile.getContext("2d"), 48, 48, pat, 9);
+      btn.style.backgroundImage = `url(${tile.toDataURL()})`;
+      btn.style.backgroundSize = "cover";
+      btn.addEventListener("click", () => applyBgColor(`pattern:${pat.id}`, fromModal, false));
+      grid.appendChild(btn);
+    }
+  });
 
   // Presets
   document.querySelectorAll("#presetGrid .preset-card").forEach((btn) => {
