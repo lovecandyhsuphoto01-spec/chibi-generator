@@ -584,6 +584,27 @@ select {
   pointer-events: none;
 }
 
+.guide-deco-rot-stem {
+  stroke: rgba(245, 159, 0, 0.85);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.guide-deco-rotate {
+  fill: #ffd166;
+  stroke: #3b2420;
+  stroke-width: 2;
+}
+
+.guide-deco-rotate-icon {
+  stroke: #3b2420;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  pointer-events: none;
+}
+
 .guide-label {
   font-size: 11px;
   font-weight: 800;

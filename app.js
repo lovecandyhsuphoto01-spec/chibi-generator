@@ -1523,15 +1523,17 @@
         const item = window.DECO_MAP.get(id);
         if (!item || typeof item.draw !== "function") continue;
         const baseBox = measureDecoBaseBox(id, item, geom, outW, outH, !isExport);
-        const tr = transforms[id] || { dx: 0, dy: 0, scale: 1 };
+        const tr = transforms[id] || { dx: 0, dy: 0, scale: 1, rot: 0 };
         const offX = (tr.dx || 0) * sw;
         const offY = (tr.dy || 0) * sh;
         const sc = tr.scale || 1;
+        const rot = tr.rot || 0;
         const cx = baseBox.cx;
         const cy = baseBox.cy;
 
         ctx.save();
         ctx.translate(cx + offX, cy + offY);
+        ctx.rotate((rot * Math.PI) / 180);
         ctx.scale(sc, sc);
         ctx.translate(-cx, -cy);
         item.draw(ctx, geom);
@@ -1541,7 +1543,7 @@
         const rh = baseBox.h * sc;
         const rcx = cx + offX;
         const rcy = cy + offY;
-        decoBoxes.push({ id, x: rcx - rw / 2, y: rcy - rh / 2, w: rw, h: rh, cx: rcx, cy: rcy });
+        decoBoxes.push({ id, x: rcx - rw / 2, y: rcy - rh / 2, w: rw, h: rh, cx: rcx, cy: rcy, rot });
       }
     }
 
@@ -1635,23 +1637,35 @@
     const minDim = Math.min(artW, artH);
     let markup = "";
 
-    // Fast in-place update during active deco move or resize (never wipe SVG DOM mid-drag!)
-    if ((draggingHandle === "deco" || draggingHandle === "decoResize") && draggingDecoId) {
+    // Fast in-place update during active deco move, resize, or rotate (never wipe SVG DOM mid-drag!)
+    if ((draggingHandle === "deco" || draggingHandle === "decoResize" || draggingHandle === "decoRotate") && draggingDecoId) {
       const box = decoBoxes.find((b) => b.id === draggingDecoId);
-      const rectEl = svg.querySelector(`[data-deco-guide="${draggingDecoId}"]`);
-      if (box && rectEl) {
+      const grpEl = svg.querySelector(`[data-deco-group="${draggingDecoId}"]`);
+      if (box && grpEl) {
         const pad = Math.max(4, minDim * 0.012);
-        const rx = box.x - pad;
-        const ry = box.y - pad;
-        const rw = box.w + pad * 2;
-        const rh = box.h + pad * 2;
-        rectEl.setAttribute("x", rx);
-        rectEl.setAttribute("y", ry);
-        rectEl.setAttribute("width", rw);
-        rectEl.setAttribute("height", rh);
-        const hGroup = svg.querySelector(`[data-deco-resize="${draggingDecoId}"]`);
+        const hw = box.w / 2 + pad;
+        const hh = box.h / 2 + pad;
+        grpEl.setAttribute("transform", `translate(${box.cx}, ${box.cy}) rotate(${box.rot || 0})`);
+        const rectEl = grpEl.querySelector(`[data-deco-guide="${draggingDecoId}"]`);
+        if (rectEl) {
+          rectEl.setAttribute("x", -hw);
+          rectEl.setAttribute("y", -hh);
+          rectEl.setAttribute("width", hw * 2);
+          rectEl.setAttribute("height", hh * 2);
+        }
+        const hGroup = grpEl.querySelector(`[data-deco-resize="${draggingDecoId}"]`);
         if (hGroup) {
-          hGroup.setAttribute("transform", `translate(${rx + rw}, ${ry + rh})`);
+          hGroup.setAttribute("transform", `translate(${hw}, ${hh})`);
+        }
+        const rGroup = grpEl.querySelector(`[data-deco-rotate="${draggingDecoId}"]`);
+        if (rGroup) {
+          const stemLen = Math.max(18, minDim * 0.052);
+          rGroup.setAttribute("transform", `translate(0, ${-hh - stemLen})`);
+          const stemEl = grpEl.querySelector(`[data-deco-stem="${draggingDecoId}"]`);
+          if (stemEl) {
+            stemEl.setAttribute("y1", -hh);
+            stemEl.setAttribute("y2", -hh - stemLen);
+          }
         }
         return;
       }
@@ -1688,26 +1702,33 @@
       `;
     }
 
-    // Highlight active decoration (with bottom-right resize knob!) and subtle guides on others when showGuides is on
+    // Highlight active decoration (rotated box + top rotate knob + bottom-right resize knob!)
     if (hasDecos) {
+      const stemLen = Math.max(18, minDim * 0.052);
       for (const box of decoBoxes) {
         const isActive = box.id === activeDecoId;
         if (!isActive && !state.showGuides) continue;
         const pad = Math.max(4, minDim * 0.012);
-        const rx = box.x - pad;
-        const ry = box.y - pad;
-        const rw = box.w + pad * 2;
-        const rh = box.h + pad * 2;
-        markup += `<rect class="guide-deco-box${isActive ? "" : " inactive"}" data-deco-guide="${box.id}" x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="8" />`;
+        const hw = box.w / 2 + pad;
+        const hh = box.h / 2 + pad;
+        let inner = `<rect class="guide-deco-box${isActive ? "" : " inactive"}" data-deco-guide="${box.id}" x="${-hw}" y="${-hh}" width="${hw * 2}" height="${hh * 2}" rx="8" />`;
         if (isActive) {
           const hr = Math.max(8, minDim * 0.023);
           const ai = hr * 0.42;
-          markup += `
-            <g class="guide-handle" data-deco-resize="${box.id}" transform="translate(${rx + rw}, ${ry + rh})">
+          const rr = Math.max(8, minDim * 0.022);
+          const ri = rr * 0.48;
+          inner += `
+            <line class="guide-deco-rot-stem" data-deco-stem="${box.id}" x1="0" y1="${-hh}" x2="0" y2="${-hh - stemLen}" />
+            <g class="guide-handle" data-deco-rotate="${box.id}" transform="translate(0, ${-hh - stemLen})">
+              <circle class="guide-deco-rotate" cx="0" cy="0" r="${rr}" />
+              <path class="guide-deco-rotate-icon" d="M ${-ri * 0.25} ${-ri} A ${ri} ${ri} 0 1 1 ${-ri} ${ri * 0.15} M ${-ri} ${-ri * 0.3} L ${-ri} ${ri * 0.18} L ${-ri * 0.45} ${ri * 0.18}" />
+            </g>
+            <g class="guide-handle" data-deco-resize="${box.id}" transform="translate(${hw}, ${hh})">
               <circle class="guide-deco-resize" cx="0" cy="0" r="${hr}" />
               <path class="guide-deco-resize-icon" d="M ${-ai} ${-ai} L ${ai} ${ai} M ${ai} ${ai * 0.15} L ${ai} ${ai} L ${ai * 0.15} ${ai} M ${-ai} ${-ai * 0.15} L ${-ai} ${-ai} L ${-ai * 0.15} ${-ai}" />
             </g>`;
         }
+        markup += `<g data-deco-group="${box.id}" transform="translate(${box.cx}, ${box.cy}) rotate(${box.rot || 0})">${inner}</g>`;
       }
     }
 
@@ -1772,30 +1793,44 @@
       }
     }
 
-    // 1.5) Active decoration bottom-right resize handle (generous hit radius for touch & mouse!)
+    // Helper: transform pointer into a decoration's unrotated local coords
+    const toDecoLocal = (b) => {
+      const dx = p.vx - b.cx;
+      const dy = p.vy - b.cy;
+      const ang = -((b.rot || 0) * Math.PI) / 180;
+      return {
+        lx: dx * Math.cos(ang) - dy * Math.sin(ang),
+        ly: dx * Math.sin(ang) + dy * Math.cos(ang),
+      };
+    };
+
+    // 1.5) Active decoration rotate (top) & resize (bottom-right) handles
     if (activeDecoId && decoBoxes && decoBoxes.length) {
       const ab = decoBoxes.find((b) => b.id === activeDecoId);
       if (ab) {
         const pad = Math.max(4, minDim * 0.012);
-        const hx = ab.x + ab.w + pad;
-        const hy = ab.y + ab.h + pad;
-        if (Math.hypot(p.vx - hx, p.vy - hy) <= Math.max(20, minDim * 0.048)) {
+        const hw = ab.w / 2 + pad;
+        const hh = ab.h / 2 + pad;
+        const stemLen = Math.max(18, minDim * 0.052);
+        const { lx, ly } = toDecoLocal(ab);
+        const knobHitR = Math.max(20, minDim * 0.048);
+
+        if (Math.hypot(lx, ly - (-hh - stemLen)) <= knobHitR) {
+          return { type: "decoRotate", id: ab.id };
+        }
+        if (Math.hypot(lx - hw, ly - hh) <= knobHitR) {
           return { type: "decoResize", id: ab.id };
         }
       }
     }
 
-    // 2) Selected cute decorations (topmost drawn first)
+    // 2) Selected cute decorations (rotated bbox, topmost drawn first)
     if (decoBoxes && decoBoxes.length) {
       const padDeco = Math.max(12, minDim * 0.03);
       for (let i = decoBoxes.length - 1; i >= 0; i--) {
         const b = decoBoxes[i];
-        if (
-          p.vx >= b.x - padDeco &&
-          p.vx <= b.x + b.w + padDeco &&
-          p.vy >= b.y - padDeco &&
-          p.vy <= b.y + b.h + padDeco
-        ) {
+        const { lx, ly } = toDecoLocal(b);
+        if (Math.abs(lx) <= b.w / 2 + padDeco && Math.abs(ly) <= b.h / 2 + padDeco) {
           return { type: "deco", id: b.id };
         }
       }
@@ -1865,7 +1900,7 @@
       draggingDecoId = hit.id;
       activeDecoId = hit.id;
       const box = (lastRenderGeometry.decoBoxes || []).find((b) => b.id === hit.id);
-      const tr = state.decoTransforms[hit.id] || { dx: 0, dy: 0, scale: 1 };
+      const tr = state.decoTransforms[hit.id] || { dx: 0, dy: 0, scale: 1, rot: 0 };
       const startDist = box ? Math.max(12, Math.hypot(p.vx - box.cx, p.vy - box.cy)) : 40;
       decoDragStart = {
         cx: box ? box.cx : p.vx,
@@ -1874,24 +1909,38 @@
         startScale: tr.scale || 1,
       };
       updateSelectedDecoBar();
+    } else if (hit.type === "decoRotate") {
+      draggingDecoId = hit.id;
+      activeDecoId = hit.id;
+      const box = (lastRenderGeometry.decoBoxes || []).find((b) => b.id === hit.id);
+      const tr = state.decoTransforms[hit.id] || { dx: 0, dy: 0, scale: 1, rot: 0 };
+      const cx = box ? box.cx : p.vx;
+      const cy = box ? box.cy : p.vy;
+      decoDragStart = {
+        cx,
+        cy,
+        startAngle: Math.atan2(p.vy - cy, p.vx - cx),
+        startRot: tr.rot || 0,
+      };
+      updateSelectedDecoBar();
     }
-    el.canvasStack.style.cursor = hit.type === "decoResize" ? "nwse-resize" : "grabbing";
+    el.canvasStack.style.cursor = hit.type === "decoResize" ? "nwse-resize" : hit.type === "decoRotate" ? "grabbing" : "grabbing";
   });
 
   // Mouse wheel smoothly enlarges/shrinks hovered or selected decoration
   el.canvasStack.addEventListener("wheel", (ev) => {
     if (!previewSourceCanvas || !lastRenderGeometry || isComparing) return;
     const hit = hitTestHandle(ev);
-    const targetId = hit && (hit.type === "deco" || hit.type === "decoResize")
+    const targetId = hit && (hit.type === "deco" || hit.type === "decoResize" || hit.type === "decoRotate")
       ? hit.id
       : activeDecoId;
     if (!targetId || !(state.decorations || []).includes(targetId)) return;
     ev.preventDefault();
     activeDecoId = targetId;
-    const prev = state.decoTransforms[targetId] || { dx: 0, dy: 0, scale: 1 };
+    const prev = state.decoTransforms[targetId] || { dx: 0, dy: 0, scale: 1, rot: 0 };
     const step = ev.deltaY < 0 ? 0.1 : -0.1;
     const nextScale = clamp((prev.scale || 1) + step, 0.25, 3.0);
-    state.decoTransforms[targetId] = { dx: prev.dx || 0, dy: prev.dy || 0, scale: nextScale };
+    state.decoTransforms[targetId] = { dx: prev.dx || 0, dy: prev.dy || 0, scale: nextScale, rot: prev.rot || 0 };
     updateSelectedDecoBar();
     renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
     renderGuides();
@@ -1905,9 +1954,11 @@
           ? "default"
           : hover.type === "decoResize"
             ? "nwse-resize"
-            : hover.type === "caption" || hover.type === "deco"
-              ? "move"
-              : "grab";
+            : hover.type === "decoRotate"
+              ? "grab"
+              : hover.type === "caption" || hover.type === "deco"
+                ? "move"
+                : "grab";
       }
       return;
     }
@@ -1929,11 +1980,32 @@
       if (!p) return;
       const dist = Math.max(8, Math.hypot(p.vx - decoDragStart.cx, p.vy - decoDragStart.cy));
       const nextScale = clamp(decoDragStart.startScale * (dist / decoDragStart.startDist), 0.25, 3.0);
-      const prev = state.decoTransforms[draggingDecoId] || { dx: 0, dy: 0, scale: 1 };
+      const prev = state.decoTransforms[draggingDecoId] || { dx: 0, dy: 0, scale: 1, rot: 0 };
       state.decoTransforms[draggingDecoId] = {
         dx: prev.dx || 0,
         dy: prev.dy || 0,
         scale: nextScale,
+        rot: prev.rot || 0,
+      };
+      updateSelectedDecoBar();
+      renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
+      renderGuides();
+      return;
+    }
+
+    if (draggingHandle === "decoRotate" && draggingDecoId && decoDragStart) {
+      const p = pointerToCanvasViewBox(ev);
+      if (!p) return;
+      const curAngle = Math.atan2(p.vy - decoDragStart.cy, p.vx - decoDragStart.cx);
+      let deg = decoDragStart.startRot + ((curAngle - decoDragStart.startAngle) * 180) / Math.PI;
+      // Normalize cleanly into [-180, 180]
+      deg = ((deg + 180) % 360 + 360) % 360 - 180;
+      const prev = state.decoTransforms[draggingDecoId] || { dx: 0, dy: 0, scale: 1, rot: 0 };
+      state.decoTransforms[draggingDecoId] = {
+        dx: prev.dx || 0,
+        dy: prev.dy || 0,
+        scale: prev.scale || 1,
+        rot: Math.round(deg),
       };
       updateSelectedDecoBar();
       renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
@@ -1945,11 +2017,12 @@
       const p = pointerToCanvasViewBox(ev);
       if (!p) return;
       const { artW, artH } = lastRenderGeometry;
-      const prev = state.decoTransforms[draggingDecoId] || { dx: 0, dy: 0, scale: 1 };
+      const prev = state.decoTransforms[draggingDecoId] || { dx: 0, dy: 0, scale: 1, rot: 0 };
       state.decoTransforms[draggingDecoId] = {
         dx: clamp(decoDragStart.startDx + (p.vx - decoDragStart.startVx) / artW, -0.85, 0.85),
         dy: clamp(decoDragStart.startDy + (p.vy - decoDragStart.startVy) / artH, -0.85, 0.85),
         scale: prev.scale || 1,
+        rot: prev.rot || 0,
       };
       renderChibiPipeline(previewSourceCanvas, el.previewCanvas, state, false);
       renderGuides();
@@ -2494,11 +2567,14 @@
       bar.hidden = true;
       return;
     }
-    const tr = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1 };
+    const tr = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1, rot: 0 };
     const pct = Math.round((tr.scale || 1) * 100);
+    const rot = Math.round(tr.rot || 0);
     $("decoSelectedName").textContent = `目前選取：${item.icon} ${item.name}`;
     $("ctrlDecoScale").value = clamp(pct, 25, 300);
     $("valDecoScale").textContent = `${clamp(pct, 25, 300)}%`;
+    $("ctrlDecoRotate").value = clamp(rot, -180, 180);
+    $("valDecoRotate").textContent = `${clamp(rot, -180, 180)}°`;
     bar.hidden = false;
   }
 
@@ -2507,8 +2583,18 @@
     const clamped = clamp(Math.round(pct), 25, 300);
     $("ctrlDecoScale").value = clamped;
     $("valDecoScale").textContent = `${clamped}%`;
-    const prev = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1 };
-    state.decoTransforms[activeDecoId] = { dx: prev.dx || 0, dy: prev.dy || 0, scale: clamped / 100 };
+    const prev = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1, rot: 0 };
+    state.decoTransforms[activeDecoId] = { dx: prev.dx || 0, dy: prev.dy || 0, scale: clamped / 100, rot: prev.rot || 0 };
+    scheduleRender();
+  }
+
+  function setActiveDecoRotateDeg(deg) {
+    if (!activeDecoId) return;
+    const norm = Math.round(((deg + 180) % 360 + 360) % 360 - 180);
+    $("ctrlDecoRotate").value = clamp(norm, -180, 180);
+    $("valDecoRotate").textContent = `${clamp(norm, -180, 180)}°`;
+    const prev = state.decoTransforms[activeDecoId] || { dx: 0, dy: 0, scale: 1, rot: 0 };
+    state.decoTransforms[activeDecoId] = { dx: prev.dx || 0, dy: prev.dy || 0, scale: prev.scale || 1, rot: norm };
     scheduleRender();
   }
 
@@ -2541,6 +2627,26 @@
       if (!activeDecoId) return;
       const cur = Math.round(((state.decoTransforms[activeDecoId]?.scale) || 1) * 100);
       setActiveDecoScalePct(cur + 10);
+    });
+  }
+  const ctrlDecoRotateEl = $("ctrlDecoRotate");
+  if (ctrlDecoRotateEl) {
+    ctrlDecoRotateEl.addEventListener("input", (e) => setActiveDecoRotateDeg(Number(e.target.value)));
+  }
+  const decoRotLeftEl = $("decoRotLeftBtn");
+  if (decoRotLeftEl) {
+    decoRotLeftEl.addEventListener("click", () => {
+      if (!activeDecoId) return;
+      const cur = Math.round((state.decoTransforms[activeDecoId]?.rot) || 0);
+      setActiveDecoRotateDeg(cur - 15);
+    });
+  }
+  const decoRotRightEl = $("decoRotRightBtn");
+  if (decoRotRightEl) {
+    decoRotRightEl.addEventListener("click", () => {
+      if (!activeDecoId) return;
+      const cur = Math.round((state.decoTransforms[activeDecoId]?.rot) || 0);
+      setActiveDecoRotateDeg(cur + 15);
     });
   }
   const decoResetOneEl = $("decoResetOneBtn");

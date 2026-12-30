@@ -452,9 +452,20 @@
                       <button class="zoom-step-btn" id="decoScaleUpBtn" type="button" title="放大 10%">+</button>
                     </div>
                   </div>
+                  <div class="control-row" style="margin:10px 0 0;">
+                    <div class="control-label">
+                      <span>旋轉角度（可拉上方黃點左右旋轉）</span>
+                      <output id="valDecoRotate">0°</output>
+                    </div>
+                    <div class="zoom-slider-row">
+                      <button class="zoom-step-btn" id="decoRotLeftBtn" type="button" title="向左旋轉 15°">↺</button>
+                      <input type="range" id="ctrlDecoRotate" min="-180" max="180" value="0" />
+                      <button class="zoom-step-btn" id="decoRotRightBtn" type="button" title="向右旋轉 15°">↻</button>
+                    </div>
+                  </div>
                 </div>
                 <p class="section-hint" style="margin: 8px 0 0;">
-                  小技巧：點選裝飾後可直接拖曳移動、拉動<strong>右下角綠色圓點</strong>或用滑鼠滾輪放大／縮小！
+                  小技巧：點選裝飾後可拖曳移動、拉<strong>右下綠點</strong>或滾輪放大縮小、拉<strong>上方黃點</strong>左右旋轉！
                 </p>
               </div>
 
