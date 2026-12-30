@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Q版萌圖工坊 — 本機零額度相片轉Q版產生器</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">Q</div>
+        <div class="brand-text">
+          <h1>Q版萌圖工坊</h1>
+          <p class="subtitle">相片自動轉 Q 版貼紙與頭像 · 可下載透明 PNG</p>
+        </div>
+        <span class="badge-local" title="所有影像處理皆在瀏覽器本機 Canvas 完成，不呼叫任何 AI API，不消耗額度，相片也不會上傳到任何伺服器">
+          <span class="dot"></span>
+          100% 本機運算 · 零 AI 額度
+        </span>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="btn btn-secondary" for="fileInput" id="uploadTopBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          上傳相片
+        </label>
+        <input type="file" id="fileInput" accept="image/*" hidden />
+
+        <button class="btn btn-ghost" id="sampleBtn" type="button" title="免上傳直接體驗效果">
+          試用範例
+        </button>
+        <button class="btn btn-ghost" id="resetBtn" type="button" disabled title="還原預設參數">
+          重置
+        </button>
+        <button class="btn btn-primary" id="downloadBtn" type="button" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          下載 PNG
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left: Canvas Preview Stage -->
+      <section class="stage-column">
+        <div class="stage-card">
+          <div class="stage-toolbar">
+            <div class="stage-toolbar-left">
+              <button class="chip-toggle active" id="toggleGuidesBtn" type="button" disabled>
+                <span class="chip-dot"></span> 臉部對齊輔助點
+              </button>
+              <button class="chip-toggle" id="autoDetectBtn" type="button" disabled>
+                自動定位臉部
+              </button>
+            </div>
+            <div class="stage-toolbar-right">
+              <button class="chip-btn" id="compareBtn" type="button" disabled>
+                按住看原圖
+              </button>
+              <span class="size-indicator" id="sizeIndicator">尚未載入相片</span>
+            </div>
+          </div>
+
+          <div class="canvas-viewport checkerboard" id="dropZone">
+            <!-- Empty state -->
+            <div class="empty-state" id="emptyState">
+              <div class="empty-illustration" aria-hidden="true">
+                <div class="mini-sticker">
+                  <span class="ear left"></span>
+                  <span class="ear right"></span>
+                  <span class="eye left"></span>
+                  <span class="eye right"></span>
+                  <span class="blush left"></span>
+                  <span class="blush right"></span>
+                  <span class="smile"></span>
+                </div>
+              </div>
+              <h2>拖曳相片到這裡，或點擊上傳</h2>
+              <p>支援 JPG / PNG / WebP · 全程離線處理，絕不上傳、不扣 AI 額度</p>
+              <div class="empty-actions">
+                <label class="btn btn-primary btn-lg" for="fileInput">選擇相片檔案</label>
+                <button class="btn btn-secondary btn-lg" id="sampleBtnEmpty" type="button">用範例人像試玩</button>
+              </div>
+            </div>
+
+            <!-- Interactive Canvas Stack -->
+            <div class="canvas-stack" id="canvasStack" hidden>
+              <canvas id="previewCanvas"></canvas>
+              <canvas id="originalCanvas" hidden></canvas>
+              <svg id="guideOverlay" aria-label="臉部與眼睛對齊控制點"></svg>
+            </div>
+
+            <!-- Drop overlay hint -->
+            <div class="drop-overlay" id="dropOverlay" hidden>
+              <div class="drop-overlay-inner">放開滑鼠以載入相片</div>
+            </div>
+          </div>
+
+          <div class="stage-footer">
+            <span class="hint-text" id="hintText">
+              小技巧：上傳後可拖曳畫布上的「黃點＝臉部中心」與「粉點＝雙眼」，讓大頭、大眼與腮紅精準貼合！
+            </span>
+            <div class="export-res-group">
+              <label for="exportScale">匯出解析度</label>
+              <select id="exportScale">
+                <option value="800">800 px（輕量貼圖）</option>
+                <option value="1024" selected>1024 px（標準高畫質）</option>
+                <option value="1536">1536 px（超清晰印刷）</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Controls Panel -->
+      <aside class="controls-column">
+        <div class="controls-card">
+          <nav class="tab-bar" role="tablist">
+            <button class="tab-btn active" role="tab" data-tab="style" type="button">畫風</button>
+            <button class="tab-btn" role="tab" data-tab="warp" type="button">Q版變形</button>
+            <button class="tab-btn" role="tab" data-tab="sticker" type="button">外框去背</button>
+            <button class="tab-btn" role="tab" data-tab="deco" type="button">可愛裝飾</button>
+          </nav>
+
+          <div class="tab-panels">
+            <!-- Tab 1: Style -->
+            <div class="tab-panel active" data-panel="style">
+              <div class="panel-section">
+                <h3 class="section-title">一鍵 Q 版風格預設</h3>
+                <div class="preset-grid" id="presetGrid">
+                  <button class="preset-card active" data-preset="sticker" type="button">
+                    <span class="preset-swatch swatch-sticker">🍬</span>
+                    <span class="preset-name">Q版貼紙</span>
+                  </button>
+                  <button class="preset-card" data-preset="pastel" type="button">
+                    <span class="preset-swatch swatch-pastel">🌸</span>
+                    <span class="preset-name">柔彩繪本</span>
+                  </button>
+                  <button class="preset-card" data-preset="anime" type="button">
+                    <span class="preset-swatch swatch-anime">✨</span>
+                    <span class="preset-name">賽璐璐風</span>
+                  </button>
+                  <button class="preset-card" data-preset="sketch" type="button">
+                    <span class="preset-swatch swatch-sketch">✏️</span>
+                    <span class="preset-name">可愛手繪</span>
+                  </button>
+                  <button class="preset-card" data-preset="pixel" type="button">
+                    <span class="preset-swatch swatch-pixel">👾</span>
+                    <span class="preset-name">像素 Q 版</span>
+                  </button>
+                  <button class="preset-card" data-preset="soft" type="button">
+                    <span class="preset-swatch swatch-soft">🧁</span>
+                    <span class="preset-name">奶油萌拍</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="panel-section">
+                <h3 class="section-title">筆觸與色彩微調</h3>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>平塗柔化（去雜訊）</span>
+                    <output id="valSmooth">65</output>
+                  </div>
+                  <input type="range" id="ctrlSmooth" min="0" max="100" value="65" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>賽璐璐色塊感</span>
+                    <output id="valCel">55</output>
+                  </div>
+                  <input type="range" id="ctrlCel" min="0" max="100" value="55" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>漫畫描邊濃淡</span>
+                    <output id="valLine">60</output>
+                  </div>
+                  <input type="range" id="ctrlLine" min="0" max="100" value="60" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>描邊靈敏度</span>
+                    <output id="valLineThreshold">48</output>
+                  </div>
+                  <input type="range" id="ctrlLineThreshold" min="15" max="90" value="48" />
+                </div>
+
+                <div class="control-row inline-color">
+                  <span>描邊線條顏色</span>
+                  <div class="color-pills" id="inkColorPills">
+                    <button class="color-dot active" data-color="#3b2420" style="background:#3b2420" title="可可棕" type="button"></button>
+                    <button class="color-dot" data-color="#1f1f24" style="background:#1f1f24" title="漫畫黑" type="button"></button>
+                    <button class="color-dot" data-color="#5d4037" style="background:#5d4037" title="暖奶茶" type="button"></button>
+                    <button class="color-dot" data-color="#4a3b69" style="background:#4a3b69" title="薰衣草紫" type="button"></button>
+                    <input type="color" id="ctrlInkColor" value="#3b2420" title="自訂描邊顏色" />
+                  </div>
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>色彩鮮豔度</span>
+                    <output id="valSat">28</output>
+                  </div>
+                  <input type="range" id="ctrlSat" min="-50" max="80" value="28" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>明亮度</span>
+                    <output id="valBright">10</output>
+                  </div>
+                  <input type="range" id="ctrlBright" min="-40" max="40" value="10" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>暖萌色溫</span>
+                    <output id="valWarm">14</output>
+                  </div>
+                  <input type="range" id="ctrlWarm" min="-30" max="40" value="14" />
+                </div>
+
+                <div class="control-row" id="pixelSizeRow" hidden>
+                  <div class="control-label">
+                    <span>像素格密度</span>
+                    <output id="valPixelGrid">64</output>
+                  </div>
+                  <input type="range" id="ctrlPixelGrid" min="28" max="112" step="4" value="64" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 2: Warp -->
+            <div class="tab-panel" data-panel="warp">
+              <div class="panel-section">
+                <h3 class="section-title">Q 版頭身與五官變形</h3>
+                <p class="section-hint">
+                  拖曳畫布上的控制點即可調整變形中心，匯出 PNG 時不會包含輔助點。
+                </p>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>大頭萌化（圓臉膨脹）</span>
+                    <output id="valHeadBulge">42</output>
+                  </div>
+                  <input type="range" id="ctrlHeadBulge" min="0" max="100" value="42" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>臉部影響範圍</span>
+                    <output id="valFaceRadius">28</output>
+                  </div>
+                  <input type="range" id="ctrlFaceRadius" min="14" max="48" value="28" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>大眼放大效果</span>
+                    <output id="valEyeScale">36</output>
+                  </div>
+                  <input type="range" id="ctrlEyeScale" min="0" max="100" value="36" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>眼睛範圍</span>
+                    <output id="valEyeRadius">8</output>
+                  </div>
+                  <input type="range" id="ctrlEyeRadius" min="4" max="16" step="0.5" value="8" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>Q 版二頭身壓縮</span>
+                    <output id="valSquish">22</output>
+                  </div>
+                  <input type="range" id="ctrlSquish" min="0" max="70" value="22" />
+                </div>
+
+                <div class="btn-row">
+                  <button class="btn btn-secondary btn-sm" id="autoDetectBtn2" type="button" disabled>重新自動定位</button>
+                  <button class="btn btn-ghost btn-sm" id="resetPointsBtn" type="button" disabled>輔助點置中</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 3: Sticker & Cutout -->
+            <div class="tab-panel" data-panel="sticker">
+              <div class="panel-section">
+                <h3 class="section-title">貼紙裁切外框（透明背景 PNG）</h3>
+                <div class="shape-grid" id="shapeGrid">
+                  <button class="shape-btn" data-shape="none" type="button">
+                    <svg viewBox="0 0 36 36"><rect x="4" y="4" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/></svg>
+                    <span>原框</span>
+                  </button>
+                  <button class="shape-btn active" data-shape="rounded" type="button">
+                    <svg viewBox="0 0 36 36"><rect x="4" y="4" width="28" height="28" rx="9" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
+                    <span>圓角</span>
+                  </button>
+                  <button class="shape-btn" data-shape="circle" type="button">
+                    <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
+                    <span>圓形</span>
+                  </button>
+                  <button class="shape-btn" data-shape="heart" type="button">
+                    <svg viewBox="0 0 36 36"><path d="M18 31s-12-7.4-12-16.2C6 9.5 10.2 6 14.3 6c2.5 0 3.7 1.6 3.7 1.6S19.2 6 21.7 6C25.8 6 30 9.5 30 14.8 30 23.6 18 31 18 31z" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
+                    <span>愛心</span>
+                  </button>
+                  <button class="shape-btn" data-shape="cloud" type="button">
+                    <svg viewBox="0 0 36 36"><path d="M18 3l3.6 3.1 4.7-.5 1.9 4.3 4.3 1.9-.5 4.7L35 20l-3.1 3.6.5 4.7-4.3 1.9-1.9 4.3-4.7-.5L18 37l-3.6-3.1-4.7.5-1.9-4.3-4.3-1.9.5-4.7L1 20l3.1-3.6-.5-4.7 4.3-1.9 1.9-4.3 4.7.5z" transform="translate(18 18) scale(0.82) translate(-18 -20)" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
+                    <span>花朵雲</span>
+                  </button>
+                  <button class="shape-btn" data-shape="star" type="button">
+                    <svg viewBox="0 0 36 36"><polygon points="18,3 22.6,12.4 33,13.9 25.5,21.2 27.3,31.5 18,26.6 8.7,31.5 10.5,21.2 3,13.9 13.4,12.4" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                    <span>星星</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="panel-section">
+                <h3 class="section-title">貼紙白邊與陰影</h3>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>白邊厚度</span>
+                    <output id="valBorder">14</output>
+                  </div>
+                  <input type="range" id="ctrlBorder" min="0" max="34" value="14" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>柔和立體陰影</span>
+                    <output id="valShadow">35</output>
+                  </div>
+                  <input type="range" id="ctrlShadow" min="0" max="100" value="35" />
+                </div>
+              </div>
+
+              <div class="panel-section">
+                <div class="section-header-switch">
+                  <h3 class="section-title">簡易邊緣去背（純色背景適用）</h3>
+                  <label class="switch">
+                    <input type="checkbox" id="ctrlBgRemove" />
+                    <span class="slider-switch"></span>
+                  </label>
+                </div>
+                <p class="section-hint">
+                  從照片四邊自動抓取相近背景色做連通去背，適合白牆或素色背景照。
+                </p>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>背景容差</span>
+                    <output id="valBgTolerance">36</output>
+                  </div>
+                  <input type="range" id="ctrlBgTolerance" min="8" max="95" value="36" />
+                </div>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>邊緣羽化</span>
+                    <output id="valBgFeather">12</output>
+                  </div>
+                  <input type="range" id="ctrlBgFeather" min="0" max="35" value="12" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 4: Cute Decorations -->
+            <div class="tab-panel" data-panel="deco">
+              <div class="panel-section">
+                <h3 class="section-title">萌系表情特效（自動對齊五官）</h3>
+
+                <div class="control-row">
+                  <div class="control-label">
+                    <span>粉嫩腮紅</span>
+                    <output id="valBlush">58</output>
+                  </div>
+                  <input type="range" id="ctrlBlush" min="0" max="100" value="58" />
+                </div>
+
+                <div class="toggle-grid">
+                  <label class="check-card">
+                    <input type="checkbox" id="ctrlEyeSparkle" checked />
+                    <span>✨ 眼神高光</span>
+                  </label>
+                  <label class="check-card">
+                    <input type="checkbox" id="ctrlSparkles" checked />
+                    <span>🌟 閃光星星</span>
+                  </label>
+                  <label class="check-card">
+                    <input type="checkbox" id="ctrlHearts" />
+                    <span>💖 漂浮愛心</span>
+                  </label>
+                  <label class="check-card">
+                    <input type="checkbox" id="ctrlNotes" />
+                    <span>🎵 開心音符</span>
+                  </label>
+                  <label class="check-card">
+                    <input type="checkbox" id="ctrlSweat" />
+                    <span>💧 動漫汗滴</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="panel-section">
+                <h3 class="section-title">可愛頭飾</h3>
+                <div class="headwear-grid" id="headwearGrid">
+                  <button class="chip-option active" data-headwear="none" type="button">無</button>
+                  <button class="chip-option" data-headwear="cat" type="button">🐱 貓耳</button>
+                  <button class="chip-option" data-headwear="bunny" type="button">🐰 兔耳</button>
+                  <button class="chip-option" data-headwear="ribbon" type="button">🎀 蝴蝶結</button>
+                  <button class="chip-option" data-headwear="crown" type="button">👑 小皇冠</button>
+                </div>
+              </div>
+
+              <div class="panel-section">
+                <h3 class="section-title">貼紙底部文字（選填）</h3>
+                <input
+                  type="text"
+                  id="ctrlCaption"
+                  class="text-input"
+                  maxlength="16"
+                  placeholder="例如：好開心！ / 早安呀 / Q版我"
+                />
+                <div class="control-row inline-color" style="margin-top: 10px;">
+                  <span>文字顏色</span>
+                  <div class="color-pills" id="captionColorPills">
+                    <button class="color-dot active" data-color="#ff5e7e" style="background:#ff5e7e" title="草莓粉" type="button"></button>
+                    <button class="color-dot" data-color="#3b2420" style="background:#3b2420" title="可可棕" type="button"></button>
+                    <button class="color-dot" data-color="#3a86ff" style="background:#3a86ff" title="天空藍" type="button"></button>
+                    <button class="color-dot" data-color="#8338ec" style="background:#8338ec" title="葡萄紫" type="button"></button>
+                    <input type="color" id="ctrlCaptionColor" value="#ff5e7e" title="自訂文字顏色" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Toast notification -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
